@@ -1,0 +1,256 @@
+import json
+import os
+import socket
+import sqlite3
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+WORK = Path(os.environ["MANAGED_MODELS_WORK"])
+DECLARED = WORK / "models.json"
+PUBLIC = [{"principal_type": "anyone", "principal_id": "*", "permission": "read"}]
+FIXTURE = {
+    "synthetic-planner": {
+        "name": "Synthetic Planner",
+        "base_model_id": "synthetic-base",
+        "params": {"temperature": 0.2, "system": "Plan a synthetic trip."},
+        "meta": {"description": "Synthetic preset", "tags": [{"name": "synthetic"}]},
+        "access_grants": PUBLIC,
+    },
+    "synthetic-reviewer": {"name": "Synthetic Reviewer", "base_model_id": "synthetic-base"},
+    "synthetic-retiree": {"name": "Synthetic Retiree", "base_model_id": "synthetic-base", "access_grants": PUBLIC},
+}
+RENAMED = {
+    **{k: v for k, v in FIXTURE.items() if k != "synthetic-retiree"},
+    "synthetic-planner": {**FIXTURE["synthetic-planner"], "name": "Synthetic Trip Planner"},
+}
+TAKEN = {"name": "Synthetic Taken", "base_model_id": "synthetic-base"}
+TABLES = ("model", "model_history", "access_grant")
+
+
+def refusal(*ids):
+    return {"detail": f"Managed by the deployment configuration and read-only here: {', '.join(sorted(ids))}. "
+            "Nothing was changed."}
+
+
+class Server:
+    def __init__(self):
+        self.data = WORK / "data"
+        self.data.mkdir(parents=True, exist_ok=True)
+        (WORK / "frontend" / "static").mkdir(parents=True, exist_ok=True)
+        (WORK / "static").mkdir(exist_ok=True)
+        (WORK / "home").mkdir(exist_ok=True)
+        DECLARED.write_text("{}")
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
+        self.env = {
+            "PATH": os.environ["PATH"],
+            "HOME": str(WORK / "home"),
+            "DATA_DIR": str(self.data),
+            "STATIC_DIR": str(WORK / "static"),
+            "FRONTEND_BUILD_DIR": str(WORK / "frontend"),
+            "WEBUI_SECRET_KEY": "synthetic-managed-models-check",
+            "OFFLINE_MODE": "True",
+            "HF_HUB_OFFLINE": "1",
+            "TRANSFORMERS_OFFLINE": "1",
+            "BYPASS_EMBEDDING_AND_RETRIEVAL": "True",
+            "ENABLE_OLLAMA_API": "False",
+            "ENABLE_OPENAI_API": "False",
+            "ENABLE_VERSION_UPDATE_CHECK": "False",
+            "OPEN_WEBUI_MANAGED_MODELS": str(DECLARED),
+        }
+        if "PYTHONPATH" in os.environ:
+            self.env["PYTHONPATH"] = os.environ["PYTHONPATH"]
+        self.token = None
+
+    def start(self):
+        self.log = open(WORK / "serve.log", "a")
+        self.proc = subprocess.Popen(
+            [sys.executable, "-c", "from open_webui import app; app()", "serve", "--host", "127.0.0.1",
+             "--port", str(self.port)],
+            env=self.env, stdout=self.log, stderr=subprocess.STDOUT,
+        )
+        deadline = time.monotonic() + 600
+        while True:
+            if self.proc.poll() is not None:
+                raise SystemExit("open-webui exited:\n" + (WORK / "serve.log").read_text()[-4000:])
+            try:
+                if self.call("GET", "/health")[0] == 200:
+                    return
+            except OSError:
+                pass
+            if time.monotonic() > deadline:
+                raise SystemExit("no /health in 600 s:\n" + (WORK / "serve.log").read_text()[-4000:])
+            time.sleep(0.5)
+
+    def stop(self):
+        self.proc.terminate()
+        self.proc.wait(timeout=60)
+        self.log.close()
+
+    def call(self, method, path, body=None):
+        headers = {"Content-Type": "application/json"}
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        data = None if body is None else json.dumps(body).encode()
+        req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", data, headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.status, r.read().decode()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode()
+
+    def ok(self, method, path, body=None):
+        status, text = self.call(method, path, body)
+        assert status == 200, (method, path, status, text[:500])
+        return json.loads(text)
+
+    def rows(self):
+        with sqlite3.connect(f"file:{self.data / 'webui.db'}?mode=ro", uri=True) as db:
+            return {t: sorted(map(repr, db.execute(f"select * from {t}").fetchall())) for t in TABLES}
+
+    def models(self):
+        with sqlite3.connect(f"file:{self.data / 'webui.db'}?mode=ro", uri=True) as db:
+            db.row_factory = sqlite3.Row
+            return {r["id"]: {**dict(r), "meta": json.loads(r["meta"])} for r in db.execute("select * from model")}
+
+    def reconcile(self, mode, spec):
+        DECLARED.write_text(json.dumps(spec))
+        run = subprocess.run([sys.executable, "-m", "open_webui.utils.managed_models", mode], env=self.env,
+                             capture_output=True, text=True, timeout=600)
+        steps = [line.removeprefix("managed-models: ") for line in run.stdout.splitlines()
+                 if line.startswith("managed-models: ")]
+        return run.returncode, steps, run.stderr
+
+    def applied(self, spec):
+        rc, steps, err = self.reconcile("apply", spec)
+        assert rc == 0, err[-4000:]
+        return steps
+
+    def user_model(self, id, name):
+        return self.ok("POST", "/api/v1/models/create", {
+            "id": id, "name": name, "base_model_id": "synthetic-base", "meta": {"description": "user owned"},
+            "params": {},
+        })
+
+
+@pytest.fixture(scope="module")
+def server():
+    s = Server()
+    s.start()
+    s.token = s.ok("POST", "/api/v1/auths/signup", {
+        "name": "Synthetic Admin", "email": "admin@example.com", "password": "Synthetic-pass-1234",
+    })["token"]
+    s.admin = s.ok("GET", "/api/v1/auths/")["id"]
+    s.user_model("user-planner", "Synthetic Planner")
+    s.user_owned = s.models()["user-planner"]
+    yield s
+    s.stop()
+
+
+def test_dry_run_changes_nothing(server):
+    before = server.rows()
+    rc, steps, err = server.reconcile("plan", FIXTURE)
+    assert rc == 0, err[-4000:]
+    assert steps == [
+        "would create synthetic-planner 'Synthetic Planner'",
+        "would create synthetic-reviewer 'Synthetic Reviewer'",
+        "would create synthetic-retiree 'Synthetic Retiree'",
+    ]
+    assert server.rows() == before
+
+
+def test_apply_twice_second_run_changes_nothing(server):
+    assert len(server.applied(FIXTURE)) == 3
+    models = server.models()
+    for id, item in FIXTURE.items():
+        assert models[id]["name"] == item["name"]
+        assert models[id]["meta"]["managed_by"] == "open-webui-declarative"
+        assert models[id]["is_active"] == 1
+    seen = server.ok("GET", "/api/v1/models/model?id=synthetic-planner")
+    assert seen["params"]["temperature"] == 0.2 and seen["meta"]["description"] == "Synthetic preset"
+    assert [(g["principal_type"], g["principal_id"], g["permission"]) for g in seen["access_grants"]] == [
+        ("anyone", "*", "read")]
+    before = server.rows()
+    assert server.applied(FIXTURE) == ["no changes"]
+    assert server.rows() == before
+    assert server.models()["user-planner"] == server.user_owned
+
+
+def test_rename_and_retire(server):
+    rc, steps, err = server.reconcile("plan", RENAMED)
+    assert rc == 0, err[-4000:]
+    assert steps == [
+        "would rename synthetic-planner 'Synthetic Planner' -> 'Synthetic Trip Planner'",
+        "would retire synthetic-retiree",
+    ]
+    count = len(server.models())
+    server.applied(RENAMED)
+    models = server.models()
+    assert len(models) == count
+    assert sorted(m["id"] for m in models.values() if "Planner" in m["name"]) == ["synthetic-planner", "user-planner"]
+    assert models["synthetic-planner"]["name"] == "Synthetic Trip Planner"
+    assert models["synthetic-retiree"]["is_active"] == 0
+    assert models["synthetic-retiree"]["meta"]["managed_by"] == "open-webui-declarative"
+    assert models["user-planner"] == server.user_owned
+    before = server.rows()
+    assert server.applied(RENAMED) == ["no changes"]
+    assert server.rows() == before
+
+
+def test_collision_fails_and_adoption_is_explicit(server):
+    if "synthetic-taken" not in server.models():
+        server.user_model("synthetic-taken", "Synthetic Taken By A User")
+    before = server.rows()
+    rc, steps, err = server.reconcile("apply", {**RENAMED, "synthetic-taken": TAKEN, "synthetic-new": TAKEN})
+    assert rc != 0
+    assert "synthetic-taken" in err and "nothing was changed" in err
+    assert steps == []
+    assert server.rows() == before
+    server.applied({**RENAMED, "synthetic-taken": {**TAKEN, "adopt": True}})
+    taken = server.models()["synthetic-taken"]
+    assert taken["name"] == "Synthetic Taken" and taken["meta"]["managed_by"] == "open-webui-declarative"
+    assert taken["user_id"] == server.admin
+
+
+def test_managed_writes_refused(server):
+    spec = {**RENAMED, "synthetic-taken": {**TAKEN, "adopt": True}}
+    DECLARED.write_text(json.dumps(spec))
+    planner = server.ok("GET", "/api/v1/models/model?id=synthetic-planner")
+    history = server.ok("GET", "/api/v1/models/model/history?id=synthetic-planner")
+    edited = {**planner, "name": "Synthetic Admin Edit"}
+    writes = [
+        ("POST", "/api/v1/models/model/update", edited, ["synthetic-planner"]),
+        ("POST", "/api/v1/models/model/delete", {"id": "synthetic-planner"}, ["synthetic-planner"]),
+        ("POST", "/api/v1/models/model/toggle?id=synthetic-reviewer", None, ["synthetic-reviewer"]),
+        ("POST", "/api/v1/models/model/access/update", {"id": "synthetic-reviewer", "access_grants": PUBLIC},
+         ["synthetic-reviewer"]),
+        ("POST", "/api/v1/models/model/update/version?id=synthetic-planner",
+         {"version_id": history[-1]["id"]}, ["synthetic-planner"]),
+        ("DELETE", f"/api/v1/models/model/history/{history[-1]['id']}?id=synthetic-planner", None,
+         ["synthetic-planner"]),
+        ("POST", "/api/v1/models/import", {"models": [{**edited, "id": "synthetic-taken"}]}, ["synthetic-taken"]),
+        ("POST", "/api/v1/models/create", {**edited, "id": "synthetic-reviewer"}, ["synthetic-reviewer"]),
+        ("POST", "/api/v1/models/sync", {"models": []}, sorted(spec)),
+        ("DELETE", "/api/v1/models/delete/all", None, sorted(spec)),
+    ]
+    for method, path, body, ids in writes:
+        before = server.rows()
+        status, text = server.call(method, path, body)
+        assert status == 403, (path, status, text[:500])
+        assert json.loads(text) == refusal(*ids), path
+        assert server.rows() == before, path
+
+
+def test_unmanaged_writes_pass(server):
+    owned = server.ok("GET", "/api/v1/models/model?id=user-planner")
+    updated = server.ok("POST", "/api/v1/models/model/update", {**owned, "name": "Synthetic Planner Edited"})
+    assert updated["name"] == "Synthetic Planner Edited"
+    assert server.ok("POST", "/api/v1/models/model/delete", {"id": "synthetic-retiree"}) is True
+    assert "synthetic-retiree" not in server.models()

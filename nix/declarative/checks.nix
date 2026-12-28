@@ -51,6 +51,19 @@ let
   valid = eval fixtures.valid.modules;
   unit = valid.systemd.services.open-webui;
   managed = lib.importJSON unit.environment.OPEN_WEBUI_MANAGED_CONFIG;
+  presets =
+    (eval [
+      {
+        services.open-webui.declarative = {
+          enable = true;
+          models.synthetic-planner = {
+            name = "Synthetic Planner";
+            base_model_id = "synthetic-base";
+            params.temperature = 0.2;
+          };
+        };
+      }
+    ]).systemd.services.open-webui;
   rendered = {
     ENABLE_LDAP = "True";
     ENABLE_CALENDAR_PUBLISHING = "False";
@@ -81,6 +94,22 @@ assert lib.assertMsg (
   unit.serviceConfig.LoadCredential == [ "DEEPGRAM_API_KEY:/run/keys/deepgram" ]
   && !(unit.environment ? DEEPGRAM_API_KEY)
 ) "the Deepgram credential is not a runtime credential";
+assert lib.assertMsg (
+  lib.importJSON presets.environment.OPEN_WEBUI_MANAGED_MODELS == {
+    synthetic-planner = {
+      name = "Synthetic Planner";
+      base_model_id = "synthetic-base";
+      params.temperature = 0.2;
+      meta = { };
+      access_grants = [ ];
+      is_active = true;
+      adopt = false;
+    };
+  }
+  && lib.hasSuffix " -m open_webui.utils.managed_models apply" (toString presets.serviceConfig.ExecStartPre)
+  && !(unit.environment ? OPEN_WEBUI_MANAGED_MODELS)
+  && !(unit.serviceConfig ? ExecStartPre)
+) "model presets: ${builtins.toJSON presets.environment.OPEN_WEBUI_MANAGED_MODELS or null}";
 {
   declarative-eval = pkgs.writeText "open-webui-declarative-eval.json" (builtins.toJSON results);
   declarative-options =

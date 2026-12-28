@@ -19,11 +19,33 @@ let
     done
     exec "$@"
   '';
+  models = cfg.declarative.models;
+  python = cfg.package.pythonModule.withPackages (ps: [ (ps.toPythonModule cfg.package) ]);
+  option = type: default: description: lib.mkOption { inherit type default description; };
+  preset = lib.types.submodule {
+    options = {
+      name = lib.mkOption {
+        type = lib.types.str;
+        description = "display name; changing it renames the record in place";
+      };
+      base_model_id = option (lib.types.nullOr lib.types.str) null "model the preset wraps";
+      params = option (pkgs.formats.json { }).type { } "inference parameters, as the workspace editor stores them";
+      meta = option (pkgs.formats.json { }).type { } "non-secret metadata such as description and tags";
+      access_grants = option (lib.types.listOf (lib.types.attrsOf lib.types.str)) [
+      ] "grants with principal_type, principal_id and permission";
+      is_active = option lib.types.bool true "whether users can select the preset";
+      adopt = option lib.types.bool false "take over an existing record with this ID that this configuration did not create";
+    };
+  };
 in
 {
   options.services.open-webui.declarative = {
     enable = lib.mkEnableOption "settings managed by this configuration; a managed key ignores its stored value, and unmanaged keys keep the database";
     inherit (settings.options) settings secretFiles;
+    models = option (lib.types.nullOr (lib.types.attrsOf preset)) null ''
+      workspace model presets keyed by model ID, applied through the app's model layer before each start; null leaves
+      presets alone, and a preset removed from a non-null set is deactivated, not deleted
+    '';
   };
   config = lib.mkIf (cfg.enable && cfg.declarative.enable) {
     assertions = [
@@ -53,15 +75,27 @@ in
       }
     ];
     systemd.services.open-webui = {
-      environment = out.environment // {
-        OPEN_WEBUI_MANAGED_CONFIG = "${pkgs.writeText "open-webui-managed.json" (
-          builtins.toJSON out.managed
-        )}";
-      };
-      serviceConfig = lib.mkIf (out.credentials != [ ]) {
-        LoadCredential = out.credentials;
-        ExecStart = lib.mkForce "${credentials} ${lib.getExe cfg.package} serve --host \"${cfg.host}\" --port ${toString cfg.port}";
-      };
+      environment =
+        out.environment
+        // {
+          OPEN_WEBUI_MANAGED_CONFIG = "${pkgs.writeText "open-webui-managed.json" (
+            builtins.toJSON out.managed
+          )}";
+        }
+        // lib.optionalAttrs (models != null) {
+          OPEN_WEBUI_MANAGED_MODELS = "${pkgs.writeText "open-webui-models.json" (builtins.toJSON models)}";
+        };
+      serviceConfig = lib.mkMerge [
+        (lib.mkIf (out.credentials != [ ]) {
+          LoadCredential = out.credentials;
+          ExecStart = lib.mkForce "${credentials} ${lib.getExe cfg.package} serve --host \"${cfg.host}\" --port ${toString cfg.port}";
+        })
+        (lib.mkIf (models != null) {
+          ExecStartPre = "${
+            lib.optionalString (out.credentials != [ ]) "${credentials} "
+          }${python.interpreter} -m open_webui.utils.managed_models apply";
+        })
+      ];
     };
   };
 }

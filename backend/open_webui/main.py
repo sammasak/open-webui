@@ -240,6 +240,7 @@ from open_webui.runs import (
 from open_webui.utils import logger
 from open_webui.utils.access_control import get_model_info, has_permission
 from open_webui.utils.access_control.folders import has_folder_write_access
+from open_webui.utils.managed_models import guard as guard_models
 from open_webui.utils.actions import chat_action as chat_action_handler
 from open_webui.utils.asgi_middleware import AppHTTPMiddleware, BrowserCORSMiddleware
 from open_webui.utils.audit import AuditLevel, AuditLoggingMiddleware, set_audit_model
@@ -828,7 +829,7 @@ app.include_router(pins.router, prefix='/api/v1/pins', tags=['pins'])
 app.include_router(search.router, prefix='/api/v1/search', tags=['search'])
 
 
-app.include_router(models.router, prefix='/api/v1/models', tags=['models'])
+app.include_router(models.router, prefix='/api/v1/models', tags=['models'], dependencies=[Depends(guard_models)])
 app.include_router(notifications.router, prefix='/api/v1/notifications', tags=['notifications'])
 app.include_router(knowledge.router, prefix='/api/v1/knowledge', tags=['knowledge'])
 app.include_router(prompts.router, prefix='/api/v1/prompts', tags=['prompts'])
