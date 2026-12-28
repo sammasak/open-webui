@@ -49,9 +49,16 @@ let
   fileable = lib.filterAttrs (_: e: e.secret or false || e.type == "json") eligible;
   credentialName =
     n:
-    builtins.match "(.*_)?(key|keys|token|secret|password|passwd|authorization|bearer|credentials?|cookie)" (
-      lib.toLower n
+    builtins.match ".*(key|keys|token|tokens|secret|password|passwd|authorization|bearer|credentials?|cookie)" (
+      lib.toLower (lib.concatStrings (lib.filter lib.isString (builtins.split "[^A-Za-z0-9]" n)))
     ) != null;
+  userinfo = s: builtins.match ".*://[^/@]+:[^/@]+@.*" s != null;
+  parsed =
+    s:
+    let
+      r = builtins.tryEval (builtins.fromJSON s);
+    in
+    if r.success && (lib.isAttrs r.value || lib.isList r.value) then r.value else null;
   leaks =
     prefix: v:
     if lib.isAttrs v then
@@ -66,33 +73,12 @@ let
       )
     else if lib.isList v then
       lib.concatLists (lib.imap0 (i: leaks "${prefix}[${toString i}]") v)
+    else if lib.isString v && parsed v != null then
+      leaks prefix (parsed v)
+    else if lib.isString v && userinfo v then
+      [ prefix ]
     else
       [ ];
-  plain = lib.filterAttrs (_: e: !(e.secret or false)) eligible;
-  envOf = key: lib.head entries.${key}.env;
-  path = lib.splitString ".";
-  prefixes = lib.filter (k: lib.any (o: lib.hasPrefix "${k}." o) (lib.attrNames eligible)) (
-    lib.attrNames eligible
-  );
-  tree =
-    f: set:
-    assert lib.assertMsg (prefixes == [ ]) "settings keys nest inside other keys: ${toString prefixes}";
-    lib.foldl' lib.recursiveUpdate { } (
-      lib.mapAttrsToList (key: e: lib.setAttrByPath (path key) (f key e)) set
-    );
-  upstream =
-    e:
-    lib.optionalString (e ? default)
-      " Upstream default: `${if lib.isString e.default then e.default else builtins.toJSON e.default}`.";
-  pins =
-    key:
-    lib.optionalString (owner key != key)
-      " Setting it manages the whole `${owner key}` object, so its other leaves follow their own environment variables or upstream defaults.";
-  pick =
-    set: values:
-    lib.filterAttrs (_: v: v != null) (
-      lib.mapAttrs (key: _: lib.attrByPath (path key) null values) set
-    );
 in
 {
   inherit registry;
@@ -139,7 +125,14 @@ in
       inline =
         lib.attrNames (pick secret settings)
         ++ lib.concatLists (
-          lib.mapAttrsToList (k: v: lib.optionals (entries.${k}.type == "json") (leaks k v)) set
+          lib.mapAttrsToList (
+            k: v:
+            lib.optionals (lib.elem entries.${k}.type [
+              "json"
+              "str"
+              "list"
+            ]) (leaks k v)
+          ) set
         );
       twice = lib.attrNames (lib.intersectAttrs set files);
       stored = lib.attrNames (lib.filterAttrs (_: p: lib.hasPrefix builtins.storeDir p) files);

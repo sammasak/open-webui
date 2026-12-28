@@ -77,6 +77,41 @@ in
     };
     expect = "holds secrets inline: tool_server.connections[0].key";
   };
+  inline-secret-in-header = {
+    modules = [
+      {
+        services.open-webui.declarative = {
+          enable = true;
+          settings.rag.external_document_loader_headers = {
+            "X-Api-Key" = "synthetic-inline";
+          };
+        };
+      }
+    ];
+    expect = "holds secrets inline: rag.external_document_loader_headers.X-Api-Key";
+  };
+  inline-secret-in-json-string = {
+    modules = [
+      {
+        services.open-webui.declarative = {
+          enable = true;
+          settings.tool_server.connections = ''[{"url":"http://127.0.0.1:8099/mcp","headers":{"Proxy-Authorization":"synthetic"}}]'';
+        };
+      }
+    ];
+    expect = "holds secrets inline: tool_server.connections[0].headers.Proxy-Authorization";
+  };
+  inline-secret-in-url = {
+    modules = [
+      {
+        services.open-webui.declarative = {
+          enable = true;
+          settings.web.search.searxng_query_url = "http://synthetic:synthetic@127.0.0.1:8888/search?q=<query>";
+        };
+      }
+    ];
+    expect = "holds secrets inline: web.search.searxng_query_url";
+  };
   json-from-file = {
     modules = [
       {

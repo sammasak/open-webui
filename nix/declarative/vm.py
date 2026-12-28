@@ -25,6 +25,18 @@ assert machine.succeed(f"sqlite3 {DB} 'select count(*) from user'").strip() == "
 assert machine.succeed(f"sqlite3 {DB} \"select count(*) from config where key = 'ldap.enable'\"").strip() == "0"
 single()
 
+token = json.loads(machine.succeed(
+    "curl -sf -H 'Content-Type: application/json' http://127.0.0.1:8080/api/v1/auths/signup "
+    "-d '{\"name\": \"Admin\", \"email\": \"admin@example.com\", \"password\": \"Synthetic-pass-1234\"}'"
+))["token"]
+saved = json.loads(machine.succeed(
+    f"curl -sf -H 'Authorization: Bearer {token}' -H 'Content-Type: application/json' "
+    "http://127.0.0.1:8080/api/v1/auths/admin/config/ldap -d '{\"enable_ldap\": false}'"
+))
+assert saved["ENABLE_LDAP"] is True, saved
+assert up()["enable_ldap"] is True
+assert machine.succeed(f"sqlite3 {DB} \"select count(*) from config where key = 'ldap.enable'\"").strip() == "0"
+
 pid = machine.succeed("systemctl show -P MainPID open-webui").strip()
 machine.succeed(f"tr '\\0' '\\n' < /proc/{pid}/environ | grep -qx DEEPGRAM_API_KEY={SECRET}")
 machine.fail(f"systemctl show -P Environment open-webui | grep -q {SECRET}")
