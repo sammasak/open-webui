@@ -1,0 +1,19 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "open-webui-maps"
+version = "0.1.0"
+description = "Maps for Open WebUI: places, routes and a kept itinerary, shown in the chat as an MCP App"
+requires-python = ">=3.12"
+dependencies = ["mcp>=2.3", "httpx"]
+
+[project.scripts]
+open-webui-maps = "open_webui_maps.server:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["open_webui_maps"]
+
+[tool.ruff]
+line-length = 120
