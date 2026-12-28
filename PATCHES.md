@@ -4,7 +4,9 @@
 
 ## Commits touching upstream files
 
-None.
+| Commit | Files | Lines | Purpose | Offered upstream |
+|---|---|---|---|---|
+| native function calling keeps folder files, model knowledge and forced web search | `backend/open_webui/utils/middleware.py` (3 lines) | 3 | when a model has builtin tools off, the three RAG paths that upstream gates on `function_calling == 'legacy'` also run under native function calling, as `not use_builtin_tools` | owner's call, not offered |
 
 ## New files only
 
