@@ -57,7 +57,8 @@ def bound(node: ast.AST) -> set[str]:
 
 class Source:
     def __init__(self, files: list[Path]):
-        self.assign: dict[str, list[tuple[int, bool, ast.AST]]] = {}
+        self.assign: dict[str, list[tuple[int, bool, ast.AST, int]]] = {}
+        block = 0
         self.lines: dict[str, int] = {}
         self.env_names: set[str] = set()
         self.default_config: ast.Dict | None = None
@@ -72,6 +73,7 @@ class Source:
                 if name:
                     self.env_names.add(name)
             for node, nested in module_statements(tree.body):
+                block += not nested
                 targets = []
                 if isinstance(node, ast.Assign):
                     targets, value = node.targets, node.value
@@ -81,13 +83,15 @@ class Source:
                     if isinstance(t, ast.Name):
                         if t.id == "DEFAULT_CONFIG" and isinstance(value, ast.Dict):
                             self.default_config = value
-                        self.assign.setdefault(t.id, []).append((node.lineno, nested, value))
+                        self.assign.setdefault(t.id, []).append((node.lineno, nested, value, block))
                         self.lines.setdefault(t.id, node.lineno - offset)
 
     def reaching(self, name: str, line: int) -> list[tuple[int, ast.AST]]:
         before = [a for a in self.assign.get(name, []) if a[0] < line]
-        start = max((i for i, a in enumerate(before) if not a[1]), default=0)
-        return [(a[0], a[2]) for a in before[start:]]
+        top = [i for i, a in enumerate(before) if not a[1]]
+        if top:
+            return [(a[0], a[2]) for a in before[top[-1]:]]
+        return [(a[0], a[2]) for a in before if before and a[3] == before[-1][3]]
 
     def lookup(self, name: str, line: int) -> ast.AST | None:
         values = [v for _, v in self.reaching(name, line)]
@@ -166,10 +170,10 @@ def entry(src: Source, value: ast.AST, symbol: str | None) -> dict[str, object]:
         out["symbol"] = symbol
         out["line"] = src.lines.get(symbol)
     literal = [d for d in defaults if d is not None]
-    if len(envs) == 1 and len(literal) == 1:
+    if len(envs) == 1 and len(set(literal)) == 1:
         out["default"] = literal[0]
     elif len(envs) > 1 and literal:
-        out["defaults"] = sorted({str(d) for d in literal})
+        out["defaults"] = [str(d) for d in literal]
     names = [*sorted(envs), *([symbol] if symbol else [])]
     if out["type"] not in PLAIN and any(SECRET.search(n) and not NOT_SECRET.search(n) for n in names):
         out["secret"] = True
