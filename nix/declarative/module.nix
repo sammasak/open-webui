@@ -20,7 +20,7 @@ let
     exec "$@"
   '';
   models = cfg.declarative.models;
-  python = cfg.package.pythonModule.withPackages (ps: [ (ps.toPythonModule cfg.package) ]);
+  python = pkgs.python3.withPackages (ps: [ (ps.toPythonModule cfg.package) ]);
   option = type: default: description: lib.mkOption { inherit type default description; };
   preset = lib.types.submodule {
     options = {
