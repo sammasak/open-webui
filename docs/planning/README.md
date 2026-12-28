@@ -2,7 +2,7 @@
 
 **Design proposal · Open WebUI v0.14.3 · [dd63cdd](https://github.com/sammasak/open-webui/tree/dd63cdd5ee1124ca10ac73bdea8fae7744dc5be5)**
 
-[Implementation backlog](backlog.md) · [Settings inventory](settings-v0.14.3.json)
+[**Start with the Rust/Wasm MVP**](mvp/README.md) · [Pilot scorecard](mvp/pilot.md) · [Implementation backlog](backlog.md) · [Settings inventory](settings-v0.14.3.json)
 
 These are proposed changes to the fork. The examples describe acceptance tests.
 

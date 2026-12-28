@@ -1,0 +1,15 @@
+{
+  "preflight_passed": true,
+  "incidents": 0,
+  "homelab_users": 1,
+  "opportunity_users": 1,
+  "active_by_day_7": 1,
+  "repeat_users": 1,
+  "would_use_again": 1,
+  "weeks": [
+    {"opportunities": 2, "started": 2, "completed": 2, "reused": 1, "shared_opportunities": 0, "joint_reuse": 0},
+    {"opportunities": 1, "started": 1, "completed": 1, "reused": 1, "shared_opportunities": 0, "joint_reuse": 0},
+    {"opportunities": 1, "started": 0, "completed": 0, "reused": 0, "shared_opportunities": 0, "joint_reuse": 0},
+    {"opportunities": 2, "started": 2, "completed": 2, "reused": 1, "shared_opportunities": 0, "joint_reuse": 0}
+  ]
+}
