@@ -144,7 +144,7 @@ def registry(backend: Path, version: str) -> dict[str, object]:
         raise ValueError("no DEFAULT_CONFIG dict in config.py")
     settings: dict[str, object] = {}
     nested: dict[str, object] = {}
-    for k, v in zip(src.default_config.keys, src.default_config.values):
+    for k, v in zip(src.default_config.keys, src.default_config.values, strict=True):
         key = src.key(k)
         if key in settings:
             raise ValueError(f"duplicate DEFAULT_CONFIG key {key}")
@@ -155,7 +155,7 @@ def registry(backend: Path, version: str) -> dict[str, object]:
             stack = [(key, resolved)]
             while stack:
                 prefix, d = stack.pop()
-                for nk, nv in zip(d.keys, d.values):
+                for nk, nv in zip(d.keys, d.values, strict=True):
                     if not isinstance(nk, ast.Constant):
                         continue
                     path = f"{prefix}.{nk.value}"
