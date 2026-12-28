@@ -24,15 +24,26 @@ let
   };
   env = pkgs.python3.withPackages (ps: [ (ps.toPythonModule pkg) ]);
 in
-assert lib.assertMsg (pinned.tag == "v${pkg.version}") "upstream.nix names ${pinned.tag}, the package is ${pkg.version}";
+assert lib.assertMsg (
+  pinned.tag == "v${pkg.version}"
+) "upstream.nix names ${pinned.tag}, the package is ${pkg.version}";
 assert lib.assertMsg (!pkg.meta.license.free) "the Open WebUI licence is no longer marked unfree";
-assert lib.assertMsg (!evaluates (import nixpkgs {
-  inherit system;
-  overlays = [ overlay ];
-}).open-webui) "open-webui evaluates without an unfree opt-in";
-assert lib.assertMsg (!evaluates (only [ "open-webui-other" ]).open-webui) "open-webui evaluates under another package's opt-in";
-assert lib.assertMsg (evaluates (only [ "open-webui" ]).open-webui) "open-webui does not evaluate under its own opt-in";
-assert lib.assertMsg (evaluates (only [ ]).open-webui-maps) "open-webui-maps needs an unfree opt-in";
+assert lib.assertMsg (
+  !evaluates
+    (import nixpkgs {
+      inherit system;
+      overlays = [ overlay ];
+    }).open-webui
+) "open-webui evaluates without an unfree opt-in";
+assert lib.assertMsg (
+  !evaluates (only [ "open-webui-other" ]).open-webui
+) "open-webui evaluates under another package's opt-in";
+assert lib.assertMsg (evaluates
+  (only [ "open-webui" ]).open-webui
+) "open-webui does not evaluate under its own opt-in";
+assert lib.assertMsg (evaluates
+  (only [ ]).open-webui-maps
+) "open-webui-maps needs an unfree opt-in";
 {
   package =
     pkgs.runCommand "open-webui-package-check"
