@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory() as d:
     s = reg["settings"]
     check("keys", sorted(s), sorted(["ui.name", "auth.signup", "net.timeout", "file.max_size", "tool_server.connections",
                                       "openai.api_key", "ui.prompt_suggestions", "user.permissions",
-                                      "openai.keys"]))
+                                      "openai.keys", "x.max", "x.conf"]))
     check("constant key resolves through env.py", s["ui.name"]["env"], ["WEBUI_NAME"])
     check("bool", s["auth.signup"]["type"], "bool")
     check("default", s["auth.signup"]["default"], "True")
@@ -49,6 +49,8 @@ with tempfile.TemporaryDirectory() as d:
     check("comprehension variable is not traced", (s["openai.keys"]["env"], s["openai.keys"].get("separator")),
           (["KEYS"], ";"))
     check("alias defaults kept", s["openai.api_key"].get("defaults"), [""])
+    check("re-read keeps one default", (s["x.max"]["type"], s["x.max"].get("default")), ("int", "4"))
+    check("temp name stays in its block", s["x.conf"]["env"], ["CONF_JSON"])
     check("nested permission expanded", reg["nested"]["user.permissions.chat.delete"]["env"],
           ["USER_PERMISSIONS_CHAT_DELETE"])
     baseline = Path(d) / "baseline.json"
@@ -71,6 +73,8 @@ with tempfile.TemporaryDirectory() as d:
                        "changed settings net.timeout conversion: None -> True"),
         "alias default": (config.replace("os.getenv('OPENAI_KEY_ALIAS', '')", "os.getenv('OPENAI_KEY_ALIAS', 'sk')"),
                           "changed settings openai.api_key defaults: [''] -> ['sk']"),
+        "re-read default": (config.replace("os.getenv('MAXC', '4')", "os.getenv('MAXC', '5')"),
+                            "changed settings x.max default: '4' -> '5'"),
         "startup env name": (config + "\nSTARTUP = os.getenv('NEW_STARTUP_FLAG', '')\n", "added env NEW_STARTUP_FLAG"),
     }
     for name, (text, want) in seeded.items():

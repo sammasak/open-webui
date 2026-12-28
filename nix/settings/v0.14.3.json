@@ -1138,7 +1138,8 @@
     "AUDIO_REALTIME_INPUT_PARAMS"
    ],
    "symbol": "AUDIO_REALTIME_INPUT_PARAMS",
-   "line": 1702
+   "line": 1702,
+   "default": ""
   },
   "audio.realtime.model": {
    "type": "str",
@@ -1335,6 +1336,12 @@
    "symbol": "AUDIO_STT_OPENAI_API_KEY",
    "line": 1626,
    "defaults": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
     ""
    ],
    "secret": true,
@@ -1462,6 +1469,12 @@
    "symbol": "AUDIO_TTS_OPENAI_API_KEY",
    "line": 1666,
    "defaults": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
     ""
    ],
    "secret": true,
@@ -1473,7 +1486,8 @@
     "AUDIO_TTS_OPENAI_PARAMS"
    ],
    "symbol": "AUDIO_TTS_OPENAI_PARAMS",
-   "line": 1674
+   "line": 1674,
+   "default": ""
   },
   "audio.tts.realtime.prompt_template": {
    "type": "str",
@@ -1662,7 +1676,8 @@
     "AUTOMATION_MAX_CONCURRENT"
    ],
    "symbol": "AUTOMATION_MAX_CONCURRENT",
-   "line": 2223
+   "line": 2223,
+   "default": ""
   },
   "automations.max_count": {
    "type": "str",
@@ -2293,7 +2308,8 @@
     "AUTOMATIC1111_PARAMS"
    ],
    "symbol": "AUTOMATIC1111_PARAMS",
-   "line": 1416
+   "line": 1416,
+   "default": ""
   },
   "image_generation.automatic1111.base_url": {
    "type": "str",
@@ -2329,7 +2345,8 @@
     "COMFYUI_WORKFLOW_NODES"
    ],
    "symbol": "COMFYUI_WORKFLOW_NODES",
-   "line": 1541
+   "line": 1541,
+   "default": ""
   },
   "image_generation.comfyui.workflow": {
    "type": "str",
@@ -2426,6 +2443,12 @@
    "symbol": "IMAGES_OPENAI_API_KEY",
    "line": 1546,
    "defaults": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
     ""
    ],
    "secret": true,
@@ -2446,7 +2469,8 @@
     "IMAGES_OPENAI_PARAMS"
    ],
    "symbol": "IMAGES_OPENAI_API_PARAMS",
-   "line": 1555
+   "line": 1555,
+   "default": ""
   },
   "image_generation.prompt.enable": {
    "type": "bool",
@@ -2500,7 +2524,8 @@
     "IMAGES_EDIT_COMFYUI_WORKFLOW_NODES"
    ],
    "symbol": "IMAGES_EDIT_COMFYUI_WORKFLOW_NODES",
-   "line": 1593
+   "line": 1593,
+   "default": ""
   },
   "images.edit.comfyui.workflow": {
    "type": "str",
@@ -2589,6 +2614,12 @@
    "symbol": "IMAGES_EDIT_OPENAI_API_KEY",
    "line": 1576,
    "defaults": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
     ""
    ],
    "secret": true,
@@ -2946,6 +2977,7 @@
    "symbol": "OAUTH_ALLOWED_ROLES",
    "line": 2883,
    "defaults": [
+    ",",
     ","
    ],
    "ambiguous": true
@@ -3207,7 +3239,8 @@
     "OAUTH_GROUP_DEFAULT_SHARE"
    ],
    "symbol": "OAUTH_GROUP_DEFAULT_SHARE",
-   "line": 2872
+   "line": 2872,
+   "default": "true"
   },
   "oauth.merge_accounts_by_email": {
    "type": "bool",
@@ -3473,7 +3506,21 @@
    "line": 289,
    "defaults": [
     "",
-    "http://localhost:11434/api"
+    "",
+    "",
+    "",
+    "",
+    "http://localhost:11434/api",
+    "http://localhost:11434/api",
+    "http://localhost:11434/api",
+    "",
+    "",
+    "",
+    "",
+    "http://localhost:11434/api",
+    "http://localhost:11434/api",
+    "http://localhost:11434/api",
+    ""
    ],
    "separator": ";",
    "ambiguous": true
@@ -3523,6 +3570,9 @@
    "symbol": "OPENAI_API_BASE_URLS",
    "line": 332,
    "defaults": [
+    "",
+    "",
+    "",
     ""
    ],
    "separator": ";",
@@ -3531,15 +3581,11 @@
   "openai.api_configs": {
    "type": "object",
    "env": [
-    "OLLAMA_API_CONFIGS",
     "OPENAI_API_CONFIGS"
    ],
    "symbol": "OPENAI_API_CONFIGS",
    "line": 340,
-   "defaults": [
-    ""
-   ],
-   "ambiguous": true
+   "default": ""
   },
   "openai.api_keys": {
    "type": "list",
@@ -3550,6 +3596,8 @@
    "symbol": "OPENAI_API_KEYS",
    "line": 326,
    "defaults": [
+    "",
+    "",
     ""
    ],
    "secret": true,
@@ -3785,7 +3833,8 @@
     "DOCLING_PARAMS"
    ],
    "symbol": "DOCLING_PARAMS",
-   "line": 931
+   "line": 931,
+   "default": ""
   },
   "rag.docling_server_url": {
    "type": "str",
@@ -3957,7 +4006,8 @@
     "EXTERNAL_DOCUMENT_LOADER_HEADERS"
    ],
    "symbol": "EXTERNAL_DOCUMENT_LOADER_HEADERS",
-   "line": 913
+   "line": 913,
+   "default": ""
   },
   "rag.external_document_loader_url": {
    "type": "str",
@@ -4152,7 +4202,8 @@
     "MINERU_PARAMS"
    ],
    "symbol": "MINERU_PARAMS",
-   "line": 897
+   "line": 897,
+   "default": ""
   },
   "rag.mistral_ocr_api_base_url": {
    "type": "str",
@@ -4179,7 +4230,8 @@
     "MISTRAL_OCR_PARAMS"
    ],
    "symbol": "MISTRAL_OCR_PARAMS",
-   "line": 953
+   "line": 953,
+   "default": ""
   },
   "rag.mistral_ocr_use_base64": {
    "type": "bool",
@@ -4216,6 +4268,18 @@
    "line": 1145,
    "defaults": [
     "",
+    "",
+    "",
+    "",
+    "http://localhost:11434/api",
+    "http://localhost:11434/api",
+    "http://localhost:11434/api",
+    "",
+    "",
+    "",
+    "",
+    "http://localhost:11434/api",
+    "http://localhost:11434/api",
     "http://localhost:11434/api"
    ],
    "ambiguous": true
@@ -4243,6 +4307,12 @@
    "symbol": "EMBEDDING_OPENAI_API_KEY",
    "line": 1135,
    "defaults": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
     ""
    ],
    "secret": true,
@@ -4494,7 +4564,8 @@
     "SUBAGENTS_MAX_ASYNC"
    ],
    "symbol": "SUBAGENTS_MAX_ASYNC",
-   "line": 2207
+   "line": 2207,
+   "default": ""
   },
   "subagents.max_concurrent": {
    "type": "int",
@@ -4502,7 +4573,8 @@
     "SUBAGENTS_MAX_CONCURRENT"
    ],
    "symbol": "SUBAGENTS_MAX_CONCURRENT",
-   "line": 2205
+   "line": 2205,
+   "default": ""
   },
   "subagents.max_iterations": {
    "type": "int",
@@ -4510,7 +4582,8 @@
     "SUBAGENTS_MAX_ITERATIONS"
    ],
    "symbol": "SUBAGENTS_MAX_ITERATIONS",
-   "line": 2209
+   "line": 2209,
+   "default": ""
   },
   "subagents.max_output": {
    "type": "int",
@@ -4518,7 +4591,8 @@
     "SUBAGENTS_MAX_OUTPUT"
    ],
    "symbol": "SUBAGENTS_MAX_OUTPUT",
-   "line": 2211
+   "line": 2211,
+   "default": ""
   },
   "subagents.model_ids": {
    "type": "list",
@@ -4810,7 +4884,8 @@
     "WEBUI_BANNERS"
    ],
    "symbol": "WEBUI_BANNERS",
-   "line": 2345
+   "line": 2345,
+   "default": "[]"
   },
   "ui.default_group_id": {
    "type": "str",
@@ -4827,7 +4902,8 @@
     "DEFAULT_INTERFACE_SETTINGS"
    ],
    "symbol": "DEFAULT_INTERFACE_SETTINGS",
-   "line": 1779
+   "line": 1779,
+   "default": "{}"
   },
   "ui.default_locale": {
    "type": "str",
@@ -4908,6 +4984,7 @@
    "symbol": "ENABLE_SIGNUP",
    "line": 1725,
    "defaults": [
+    "True",
     "True"
    ],
    "ambiguous": true
@@ -5072,6 +5149,83 @@
    "line": 2145,
    "defaults": [
     "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "False",
+    "True",
+    "True",
+    "True",
+    "True",
+    "True",
+    "True",
+    "True",
+    "True",
+    "True",
+    "True",
+    "True",
+    "True",
+    "True",
+    "True",
+    "True",
+    "True",
+    "True",
+    "True",
+    "True",
+    "True",
+    "True",
+    "True",
+    "True",
+    "False",
+    "False",
+    "False",
+    "True",
+    "True",
+    "True",
+    "True",
+    "True",
+    "False",
+    "False",
+    "True",
+    "True",
+    "False",
+    "True",
+    "True",
+    "True",
+    "False",
+    "True",
+    "False",
+    "True",
     "True"
    ],
    "ambiguous": true
@@ -5468,7 +5622,8 @@
     "LINKUP_SEARCH_PARAMS"
    ],
    "symbol": "LINKUP_SEARCH_PARAMS",
-   "line": 1385
+   "line": 1385,
+   "default": ""
   },
   "web.search.microsoft_web_iq_api_base_url": {
    "type": "str",
