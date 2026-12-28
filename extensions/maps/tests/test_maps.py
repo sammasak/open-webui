@@ -158,3 +158,37 @@ def test_page_inlines_leaflet(tmp_path):
     (tmp_path / "leaflet.js").write_text("x='</script>'")
     with pytest.raises(ValueError):
         page(tmp_path)
+
+
+def test_cancelled_wait_releases_the_limiter():
+    async def scenario():
+        limiter = Limiter(10.0)
+        async with limiter:
+            pass
+        waiter = asyncio.create_task(limiter.__aenter__())
+        await asyncio.sleep(0)
+        waiter.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await waiter
+        assert not limiter.lock.locked()
+
+    asyncio.run(scenario())
+
+
+def test_router_error_keeps_the_trip(tmp_path):
+    def upstream(request):
+        if request.url.host == "routing.openstreetmap.de":
+            return httpx.Response(400, json={"code": "NoRoute", "message": "Impossible route"})
+        return Upstream()(request)
+
+    store = Store(str(tmp_path / "maps.db"))
+    server = build_server(Osm(store, transport=httpx.MockTransport(upstream), limiter=Instant()), store, "")
+    result = call(server, "plan_trip", {"trip": "Island", "stops": [{"place": "Louvre, Paris"}, {"place": "Versailles"}]})
+    assert "No route: routing.openstreetmap.de answered 400 NoRoute" in result.content[0].text
+    assert store.trip("island")["error"]
+
+
+def test_cache_expires(tmp_path):
+    store = Store(str(tmp_path / "maps.db"), ttl=-1)
+    store.cache("k", [1])
+    assert store.cached("k") is None
