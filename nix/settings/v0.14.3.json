@@ -154,7 +154,8 @@
    ],
    "symbol": "AUDIO_STT_ALLOWED_EXTENSIONS",
    "line": 1640,
-   "default": "mp3,wav,m4a,webm,ogg,flac,mp4,mpga,mpeg"
+   "default": "mp3,wav,m4a,webm,ogg,flac,mp4,mpga,mpeg",
+   "separator": ","
   },
   "audio.stt.azure.api_key": {
    "type": "str",
@@ -299,7 +300,8 @@
    ],
    "symbol": "AUDIO_STT_SUPPORTED_CONTENT_TYPES",
    "line": 1634,
-   "default": ""
+   "default": "",
+   "separator": ","
   },
   "audio.stt.whisper_model": {
    "type": "str",
@@ -856,7 +858,8 @@
    ],
    "symbol": "TOOL_SEARCH_ALWAYS_LOADED",
    "line": 2410,
-   "default": ""
+   "default": "",
+   "separator": ","
   },
   "chat.tool_search.decisions.api_base_url": {
    "type": "str",
@@ -1830,7 +1833,8 @@
    ],
    "symbol": "OAUTH_ALLOWED_DOMAINS",
    "line": 2893,
-   "default": "*"
+   "default": "*",
+   "separator": ","
   },
   "oauth.allowed_roles": {
    "type": "list",
@@ -2519,7 +2523,8 @@
     "CONTENT_EXTRACTION_SUPPORTED_MEDIA_MIME_TYPES"
    ],
    "symbol": "CONTENT_EXTRACTION_SUPPORTED_MEDIA_MIME_TYPES",
-   "line": 853
+   "line": 853,
+   "separator": ","
   },
   "rag.content_extraction_engine": {
    "type": "unknown",
@@ -2861,6 +2866,7 @@
    ],
    "symbol": "ALLOWED_FILE_EXTENSIONS",
    "line": 1028,
+   "separator": ",",
    "ambiguous": true
   },
   "rag.file.max_count": {
@@ -2970,7 +2976,8 @@
    ],
    "symbol": "MINERU_FILE_EXTENSIONS",
    "line": 899,
-   "default": "pdf"
+   "default": "pdf",
+   "separator": ","
   },
   "rag.mineru_params": {
    "type": "object",
@@ -3229,7 +3236,8 @@
    ],
    "symbol": "YOUTUBE_LOADER_LANGUAGE",
    "line": 1192,
-   "default": "en"
+   "default": "en",
+   "separator": ","
   },
   "rag.youtube_loader_proxy_url": {
    "type": "str",
@@ -3326,7 +3334,8 @@
    ],
    "symbol": "SUBAGENTS_MODEL_IDS",
    "line": 2214,
-   "default": ""
+   "default": "",
+   "separator": ","
   },
   "subagents.system_prompt": {
    "type": "str",

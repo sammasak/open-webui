@@ -131,6 +131,9 @@ def entry(src: Source, value: ast.AST, symbol: str | None) -> dict[str, object]:
         out["default"] = literal[0]
     if any(SECRET.search(e) for e in envs) or (symbol and SECRET.search(symbol)):
         out["secret"] = True
+    split = re.search(r"\.split\('([^']+)'\)", ast.unparse(resolved))
+    if out["type"] == "list" and split:
+        out["separator"] = split.group(1)
     if len(envs) > 1:
         out["ambiguous"] = True
     if any(isinstance(n, ast.BinOp) and isinstance(n.op, (ast.Mult, ast.Div)) for n in ast.walk(resolved)):

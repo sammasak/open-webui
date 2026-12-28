@@ -1,0 +1,77 @@
+let
+  valid = {
+    services.open-webui.declarative = {
+      enable = true;
+      settings = {
+        ldap.enable = true;
+        calendar.enable = true;
+        calendar.publishing.enable = false;
+        user.permissions.chat.file_upload = false;
+        tool_server.connections = [
+          {
+            url = "http://127.0.0.1:8099/mcp";
+            type = "mcp";
+          }
+        ];
+        web.search.engine = "searxng";
+        automations.code_timeout = 45;
+      };
+      secretFiles.audio.stt.deepgram.api_key = "/run/keys/deepgram";
+    };
+  };
+  with' = extra: [
+    valid
+    extra
+  ];
+in
+{
+  valid = {
+    modules = [ valid ];
+    expect = "ok";
+  };
+  unknown-name = {
+    modules = with' { services.open-webui.declarative.settings.ui.no_such_switch = true; };
+    expect = "error";
+  };
+  wrong-type = {
+    modules = with' { services.open-webui.declarative.settings.automations.code_timeout = "forty"; };
+    expect = "error";
+  };
+  conflicting-definitions = {
+    modules = with' { services.open-webui.declarative.settings.ldap.enable = false; };
+    expect = "error";
+  };
+  conflicting-environment = {
+    modules = with' { services.open-webui.environment.ENABLE_LDAP = "False"; };
+    expect = "error";
+  };
+  incompatible-switches = {
+    modules = with' {
+      services.open-webui.declarative.settings = {
+        calendar.enable = false;
+        calendar.caldav.enable = true;
+      };
+    };
+    expect = "calendar.caldav.enable is on while calendar.enable is off";
+  };
+  inline-secret = {
+    modules = with' {
+      services.open-webui.declarative.settings.audio.stt.deepgram.api_key = "synthetic-inline";
+    };
+    expect = "holds secrets inline: audio.stt.deepgram.api_key";
+  };
+  secret-in-environment = {
+    modules = with' { services.open-webui.environment.DEEPGRAM_API_KEY = "synthetic-inline"; };
+    expect = "environment holds secret variables: DEEPGRAM_API_KEY";
+  };
+  secret-in-store = {
+    modules = with' {
+      services.open-webui.declarative.secretFiles.audio.stt.deepgram.api_key = "${builtins.storeDir}/synthetic";
+    };
+    expect = "point into the Nix store: audio.stt.deepgram.api_key";
+  };
+  secret-path-literal = {
+    modules = with' { services.open-webui.declarative.secretFiles.audio.stt.deepgram.api_key = ./fixtures.nix; };
+    expect = "error";
+  };
+}
