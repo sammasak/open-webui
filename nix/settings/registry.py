@@ -1,0 +1,219 @@
+import argparse
+import ast
+import json
+import re
+import sys
+from pathlib import Path
+
+SECRET = re.compile(r"(^|_)(API_?KEYS?|SECRET|PASSWORD|TOKEN|CLIENT_SECRET|PRIVATE_KEY|KEY)($|_)", re.I)
+DEPTH = 12
+
+
+def env_call(node: ast.AST) -> str | None:
+    if not isinstance(node, ast.Call) or not node.args or not isinstance(node.args[0], ast.Constant):
+        return None
+    f = node.func
+    name = ast.unparse(f)
+    if name in ("os.getenv", "os.environ.get", "getenv", "environ.get") and isinstance(node.args[0].value, str):
+        return node.args[0].value
+    return None
+
+
+def env_default(node: ast.AST) -> object:
+    if isinstance(node, ast.Call) and len(node.args) > 1 and isinstance(node.args[1], ast.Constant):
+        return node.args[1].value
+    return None
+
+
+def module_statements(body: list[ast.stmt]):
+    for node in body:
+        yield node
+        if isinstance(node, (ast.If, ast.For, ast.While, ast.With)):
+            yield from module_statements(node.body)
+            yield from module_statements(getattr(node, "orelse", []))
+        elif isinstance(node, ast.Try):
+            for part in (node.body, node.orelse, node.finalbody, *[h.body for h in node.handlers]):
+                yield from module_statements(part)
+
+
+class Source:
+    def __init__(self, files: list[Path]):
+        self.assign: dict[str, ast.AST] = {}
+        self.lines: dict[str, int] = {}
+        self.env_names: set[str] = set()
+        self.default_config: ast.Dict | None = None
+        for path in files:
+            tree = ast.parse(path.read_text(), str(path))
+            for node in ast.walk(tree):
+                name = env_call(node)
+                if name:
+                    self.env_names.add(name)
+            for node in module_statements(tree.body):
+                targets = []
+                if isinstance(node, ast.Assign):
+                    targets, value = node.targets, node.value
+                elif isinstance(node, ast.AnnAssign) and node.value is not None:
+                    targets, value = [node.target], node.value
+                for t in targets:
+                    if isinstance(t, ast.Name):
+                        if t.id == "DEFAULT_CONFIG" and isinstance(value, ast.Dict):
+                            self.default_config = value
+                        if t.id in self.assign:
+                            self.assign[t.id] = ast.BoolOp(op=ast.Or(), values=[self.assign[t.id], value])
+                        else:
+                            self.assign[t.id] = value
+                        self.lines.setdefault(t.id, node.lineno)
+
+    def key(self, node: ast.AST) -> str:
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return node.value
+        if isinstance(node, ast.Name) and isinstance(self.assign.get(node.id), ast.Constant):
+            return str(self.assign[node.id].value)
+        raise ValueError(f"unresolved DEFAULT_CONFIG key {ast.unparse(node)}")
+
+    def trace(self, node: ast.AST, depth: int = 0, seen: frozenset[str] = frozenset()) -> tuple[set[str], list[object]]:
+        envs: set[str] = set()
+        defaults: list[object] = []
+        for sub in ast.walk(node):
+            name = env_call(sub)
+            if name:
+                envs.add(name)
+                defaults.append(env_default(sub))
+            elif isinstance(sub, ast.Name) and sub.id in self.assign and sub.id not in seen and depth < DEPTH:
+                e, d = self.trace(self.assign[sub.id], depth + 1, seen | {sub.id})
+                envs |= e
+                defaults += d
+        return envs, defaults
+
+    def resolve(self, node: ast.AST) -> ast.AST:
+        hops = 0
+        while isinstance(node, ast.Name) and node.id in self.assign and hops < DEPTH:
+            node, hops = self.assign[node.id], hops + 1
+        return node
+
+
+def kind(node: ast.AST) -> str:
+    if isinstance(node, (ast.BoolOp, ast.IfExp)):
+        parts = node.values if isinstance(node, ast.BoolOp) else [node.body, node.orelse]
+        kinds = {kind(p) for p in parts} - {"unknown", "NoneType"}
+        if "json" in kinds and kinds <= {"json", "list", "object"}:
+            return "json"
+        return kinds.pop() if len(kinds) == 1 else "unknown"
+    text = ast.unparse(node)
+    if isinstance(node, ast.Dict):
+        return "object"
+    if isinstance(node, (ast.List, ast.ListComp)) or ".split(" in text:
+        return "list"
+    if isinstance(node, ast.Compare) or re.search(r"==\s*'true'|in \(?'true'", text):
+        return "bool"
+    if isinstance(node, ast.Call):
+        f = ast.unparse(node.func)
+        if f in ("int", "float"):
+            return f
+        if f.endswith("json.loads") or f.endswith("loads"):
+            return "json"
+        if env_call(node):
+            return "str"
+    if isinstance(node, ast.Constant):
+        return type(node.value).__name__
+    return "unknown"
+
+
+def entry(src: Source, value: ast.AST, symbol: str | None) -> dict[str, object]:
+    resolved = src.resolve(value)
+    envs, defaults = src.trace(value)
+    out: dict[str, object] = {"type": kind(resolved), "env": sorted(envs)}
+    if symbol:
+        out["symbol"] = symbol
+        out["line"] = src.lines.get(symbol)
+    literal = [d for d in defaults if d is not None]
+    if len(envs) == 1 and len(literal) == 1:
+        out["default"] = literal[0]
+    if any(SECRET.search(e) for e in envs) or (symbol and SECRET.search(symbol)):
+        out["secret"] = True
+    if len(envs) > 1:
+        out["ambiguous"] = True
+    if any(isinstance(n, ast.BinOp) and isinstance(n.op, (ast.Mult, ast.Div)) for n in ast.walk(resolved)):
+        out["conversion"] = True
+    return out
+
+
+def registry(backend: Path, version: str) -> dict[str, object]:
+    src = Source([backend / "env.py", backend / "config.py"])
+    if src.default_config is None:
+        raise ValueError("no DEFAULT_CONFIG dict in config.py")
+    settings: dict[str, object] = {}
+    nested: dict[str, object] = {}
+    for k, v in zip(src.default_config.keys, src.default_config.values):
+        key = src.key(k)
+        if key in settings:
+            raise ValueError(f"duplicate DEFAULT_CONFIG key {key}")
+        symbol = v.id if isinstance(v, ast.Name) else None
+        settings[key] = entry(src, v, symbol)
+        resolved = src.resolve(v)
+        if isinstance(resolved, ast.Dict):
+            stack = [(key, resolved)]
+            while stack:
+                prefix, d = stack.pop()
+                for nk, nv in zip(d.keys, d.values):
+                    if not isinstance(nk, ast.Constant):
+                        continue
+                    path = f"{prefix}.{nk.value}"
+                    inner = src.resolve(nv)
+                    if isinstance(inner, ast.Dict):
+                        stack.append((path, inner))
+                    else:
+                        nested[path] = entry(src, nv, nv.id if isinstance(nv, ast.Name) else None)
+    gaps = sorted(k for k, v in settings.items() if not v["env"])
+    untyped = sorted(k for k, v in settings.items() if v["type"] == "unknown")
+    return {
+        "format_version": 1,
+        "version": version,
+        "counts": {
+            "default_config": len(settings),
+            "nested_leaves": len(nested),
+            "without_env": len(gaps),
+            "untyped": len(untyped),
+            "distinct_literal_env_names": len(src.env_names),
+        },
+        "gaps": gaps,
+        "untyped": untyped,
+        "settings": dict(sorted(settings.items())),
+        "nested": dict(sorted(nested.items())),
+    }
+
+
+def drift(old: dict[str, object], new: dict[str, object]) -> list[str]:
+    out = []
+    for scope in ("settings", "nested"):
+        a, b = old[scope], new[scope]
+        assert isinstance(a, dict) and isinstance(b, dict)
+        out += [f"added {scope} {k}" for k in sorted(b.keys() - a.keys())]
+        out += [f"removed {scope} {k}" for k in sorted(a.keys() - b.keys())]
+        for k in sorted(a.keys() & b.keys()):
+            for field in ("type", "env", "secret"):
+                if a[k].get(field) != b[k].get(field):
+                    out.append(f"changed {scope} {k} {field}: {a[k].get(field)!r} -> {b[k].get(field)!r}")
+    return out
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="settings-registry")
+    parser.add_argument("backend", type=Path)
+    parser.add_argument("--version", required=True)
+    parser.add_argument("--check", type=Path)
+    args = parser.parse_args()
+    new = registry(args.backend, args.version)
+    if args.check is None:
+        json.dump(new, sys.stdout, indent=1, sort_keys=False, default=str)
+        print()
+        return 0
+    changes = drift(json.loads(args.check.read_text()), new)
+    for c in changes:
+        print(c)
+    print(f"settings registry: {len(changes)} drift entries against {args.check.name}")
+    return 1 if changes else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

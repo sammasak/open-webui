@@ -67,6 +67,20 @@ assert lib.assertMsg (evaluates
     ${lib.getExe maps} --help > /dev/null
     touch $out
   '';
+  settings-registry =
+    pkgs.runCommand "open-webui-settings-registry"
+      {
+        nativeBuildInputs = [
+          pkgs.python3
+          pkgs.ruff
+        ];
+      }
+      ''
+        ruff check --isolated --no-cache --select E4,E7,E9,F,B ${./settings}
+        python3 -I ${./settings}/test_registry.py
+        python3 -I ${./settings}/registry.py ${pkg.src}/backend/open_webui --version ${pkg.version} --check ${./settings + "/v${pkg.version}.json"}
+        python3 -I ${./settings}/registry.py ${pkg.src}/backend/open_webui --version ${pkg.version} > $out
+      '';
   upstream-delta =
     pkgs.runCommand "open-webui-upstream-delta"
       {
