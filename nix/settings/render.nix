@@ -79,6 +79,31 @@ let
       [ prefix ]
     else
       [ ];
+  plain = lib.filterAttrs (_: e: !(e.secret or false)) eligible;
+  envOf = key: lib.head entries.${key}.env;
+  path = lib.splitString ".";
+  prefixes = lib.filter (k: lib.any (o: lib.hasPrefix "${k}." o) (lib.attrNames eligible)) (
+    lib.attrNames eligible
+  );
+  tree =
+    f: set:
+    assert lib.assertMsg (prefixes == [ ]) "settings keys nest inside other keys: ${toString prefixes}";
+    lib.foldl' lib.recursiveUpdate { } (
+      lib.mapAttrsToList (key: e: lib.setAttrByPath (path key) (f key e)) set
+    );
+  upstream =
+    e:
+    lib.optionalString (e ? default)
+      " Upstream default: `${if lib.isString e.default then e.default else builtins.toJSON e.default}`.";
+  pins =
+    key:
+    lib.optionalString (owner key != key)
+      " Setting it manages the whole `${owner key}` object, so its other leaves follow their own environment variables or upstream defaults.";
+  pick =
+    set: values:
+    lib.filterAttrs (_: v: v != null) (
+      lib.mapAttrs (key: _: lib.attrByPath (path key) null values) set
+    );
 in
 {
   inherit registry;
