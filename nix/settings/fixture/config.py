@@ -12,6 +12,9 @@ except Exception:
     CONNECTIONS = []
 OPENAI_API_KEY = os.getenv('OPENAI_API_KEY', os.getenv('OPENAI_KEY_ALIAS', ''))
 PROMPTS = []
+url = os.getenv('LEAKED_TEMP', '')
+KEYS = os.getenv('KEYS', '')
+KEYS = [url.strip() for url in KEYS.split(';')]
 USER_PERMISSIONS = {'chat': {'delete': os.getenv('USER_PERMISSIONS_CHAT_DELETE', 'True') == 'True'}}
 UI = 'ui.name'
 
@@ -23,5 +26,6 @@ DEFAULT_CONFIG = {
     'tool_server.connections': CONNECTIONS,
     'openai.api_key': OPENAI_API_KEY,
     'ui.prompt_suggestions': PROMPTS,
+    'openai.keys': KEYS,
     'user.permissions': USER_PERMISSIONS,
 }

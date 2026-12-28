@@ -8,9 +8,14 @@ from pathlib import Path
 SECRET = re.compile(r"(^|_)(API_?KEYS?|SECRET|SK|PASSWORD|TOKEN|PRIVATE_KEY|KEY|API_AUTH|WEBHOOK_URL)($|_)", re.I)
 NOT_SECRET = re.compile(r"_METHOD$|_ENDPOINTS?$|_EXPIRES_IN$|(?<!WEBHOOK)_URL$", re.I)
 PLAIN = {"bool", "int", "float", "object"}
-UNIT = re.compile(r"_(MB|KB|BYTES|SIZE|AGE|TIMEOUT|INTERVAL|SECONDS|MINUTES|HOURS|DAYS|TTL|EXPIRES_IN|DURATION)(?=$|_)", re.I)
-FIELDS = ("type", "env", "secret", "default", "conversion", "unit", "separator")
+UNIT = re.compile(r"_(MB|KB|BYTES|AGE|TIMEOUT|INTERVAL|SECONDS|MINUTES|HOURS|DAYS|TTL|EXPIRES_IN|DURATION)(?=$|_)", re.I)
+FIELDS = ("type", "env", "secret", "default", "defaults", "ambiguous", "conversion", "unit_hint", "separator")
 DEPTH = 12
+FILE_LINES = 1_000_000
+SCOPE = (
+    "keys registered in DEFAULT_CONFIG and literal environment names in config.py and env.py, read without executing "
+    "them; a key here is discovered, not proven configurable, and unit_hint is taken from names only"
+)
 
 
 def env_call(node: ast.AST) -> str | None:
@@ -29,30 +34,44 @@ def env_default(node: ast.AST) -> object:
     return None
 
 
-def module_statements(body: list[ast.stmt]):
+def module_statements(body: list[ast.stmt], nested: bool = False):
     for node in body:
-        yield node
+        yield node, nested
         if isinstance(node, (ast.If, ast.For, ast.While, ast.With)):
-            yield from module_statements(node.body)
-            yield from module_statements(getattr(node, "orelse", []))
+            yield from module_statements(node.body, True)
+            yield from module_statements(getattr(node, "orelse", []), True)
         elif isinstance(node, ast.Try):
             for part in (node.body, node.orelse, node.finalbody, *[h.body for h in node.handlers]):
-                yield from module_statements(part)
+                yield from module_statements(part, True)
+
+
+def bound(node: ast.AST) -> set[str]:
+    names = set()
+    for sub in ast.walk(node):
+        if isinstance(sub, ast.comprehension):
+            names |= {n.id for n in ast.walk(sub.target) if isinstance(n, ast.Name)}
+        elif isinstance(sub, ast.Lambda):
+            names |= {a.arg for a in sub.args.args}
+    return names
 
 
 class Source:
     def __init__(self, files: list[Path]):
-        self.assign: dict[str, ast.AST] = {}
+        self.assign: dict[str, list[tuple[int, bool, ast.AST]]] = {}
         self.lines: dict[str, int] = {}
         self.env_names: set[str] = set()
         self.default_config: ast.Dict | None = None
-        for path in files:
+        for index, path in enumerate(files):
             tree = ast.parse(path.read_text(), str(path))
+            offset = index * FILE_LINES
+            for node in ast.walk(tree):
+                if hasattr(node, "lineno"):
+                    node.lineno += offset
             for node in ast.walk(tree):
                 name = env_call(node)
                 if name:
                     self.env_names.add(name)
-            for node in module_statements(tree.body):
+            for node, nested in module_statements(tree.body):
                 targets = []
                 if isinstance(node, ast.Assign):
                     targets, value = node.targets, node.value
@@ -62,37 +81,53 @@ class Source:
                     if isinstance(t, ast.Name):
                         if t.id == "DEFAULT_CONFIG" and isinstance(value, ast.Dict):
                             self.default_config = value
-                        if t.id in self.assign:
-                            self.assign[t.id] = ast.BoolOp(op=ast.Or(), values=[self.assign[t.id], value])
-                        else:
-                            self.assign[t.id] = value
-                        self.lines.setdefault(t.id, node.lineno)
+                        self.assign.setdefault(t.id, []).append((node.lineno, nested, value))
+                        self.lines.setdefault(t.id, node.lineno - offset)
+
+    def reaching(self, name: str, line: int) -> list[tuple[int, ast.AST]]:
+        before = [a for a in self.assign.get(name, []) if a[0] < line]
+        start = max((i for i, a in enumerate(before) if not a[1]), default=0)
+        return [(a[0], a[2]) for a in before[start:]]
+
+    def lookup(self, name: str, line: int) -> ast.AST | None:
+        values = [v for _, v in self.reaching(name, line)]
+        if not values:
+            return None
+        return values[0] if len(values) == 1 else ast.BoolOp(op=ast.Or(), values=values)
 
     def key(self, node: ast.AST) -> str:
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             return node.value
-        if isinstance(node, ast.Name) and isinstance(self.assign.get(node.id), ast.Constant):
-            return str(self.assign[node.id].value)
+        value = self.lookup(node.id, node.lineno) if isinstance(node, ast.Name) else None
+        if isinstance(value, ast.Constant):
+            return str(value.value)
         raise ValueError(f"unresolved DEFAULT_CONFIG key {ast.unparse(node)}")
 
-    def trace(self, node: ast.AST, depth: int = 0, seen: frozenset[str] = frozenset()) -> tuple[set[str], list[object]]:
+    def trace(self, node: ast.AST, depth: int = 0, limit: float = float("inf")) -> tuple[set[str], list[object]]:
         envs: set[str] = set()
         defaults: list[object] = []
+        local = bound(node)
         for sub in ast.walk(node):
             name = env_call(sub)
             if name:
                 envs.add(name)
                 defaults.append(env_default(sub))
-            elif isinstance(sub, ast.Name) and sub.id in self.assign and sub.id not in seen and depth < DEPTH:
-                e, d = self.trace(self.assign[sub.id], depth + 1, seen | {sub.id})
-                envs |= e
-                defaults += d
+            elif isinstance(sub, ast.Name) and sub.id not in local and depth < DEPTH:
+                for line, value in self.reaching(sub.id, min(sub.lineno, limit)):
+                    e, d = self.trace(value, depth + 1, line)
+                    envs |= e
+                    defaults += d
         return envs, defaults
 
     def resolve(self, node: ast.AST) -> ast.AST:
-        hops = 0
-        while isinstance(node, ast.Name) and node.id in self.assign and hops < DEPTH:
-            node, hops = self.assign[node.id], hops + 1
+        hops, limit = 0, float("inf")
+        while isinstance(node, ast.Name) and hops < DEPTH:
+            found = self.reaching(node.id, min(node.lineno, limit))
+            if not found:
+                break
+            limit = found[-1][0]
+            node = found[0][1] if len(found) == 1 else ast.BoolOp(op=ast.Or(), values=[v for _, v in found])
+            hops += 1
         return node
 
 
@@ -100,7 +135,7 @@ def kind(node: ast.AST) -> str:
     if isinstance(node, (ast.BoolOp, ast.IfExp)):
         parts = node.values if isinstance(node, ast.BoolOp) else [node.body, node.orelse]
         kinds = {kind(p) for p in parts} - {"unknown", "NoneType"}
-        if "json" in kinds and kinds <= {"json", "list", "object"}:
+        if "json" in kinds and kinds <= {"json", "list", "object", "str"}:
             return "json"
         return kinds.pop() if len(kinds) == 1 else "unknown"
     text = ast.unparse(node)
@@ -133,12 +168,14 @@ def entry(src: Source, value: ast.AST, symbol: str | None) -> dict[str, object]:
     literal = [d for d in defaults if d is not None]
     if len(envs) == 1 and len(literal) == 1:
         out["default"] = literal[0]
+    elif len(envs) > 1 and literal:
+        out["defaults"] = sorted({str(d) for d in literal})
     names = [*sorted(envs), *([symbol] if symbol else [])]
     if out["type"] not in PLAIN and any(SECRET.search(n) and not NOT_SECRET.search(n) for n in names):
         out["secret"] = True
     unit = next((ms[-1].group(1).upper() for n in names if (ms := list(UNIT.finditer(n)))), None)
     if out["type"] in ("int", "float", "str", "unknown") and unit:
-        out["unit"] = unit
+        out["unit_hint"] = unit
     split = re.search(r"\.split\('([^']+)'\)", ast.unparse(resolved))
     if out["type"] == "list" and split:
         out["separator"] = split.group(1)
@@ -177,10 +214,11 @@ def registry(backend: Path, version: str) -> dict[str, object]:
                         nested[path] = entry(src, nv, nv.id if isinstance(nv, ast.Name) else None)
     gaps = sorted(k for k, v in settings.items() if not v["env"])
     untyped = sorted(k for k, v in settings.items() if v["type"] == "unknown")
-    units = sorted(k for k, v in {**settings, **nested}.items() if "unit" in v)
+    units = sorted(k for k, v in {**settings, **nested}.items() if "unit_hint" in v)
     return {
         "format_version": 1,
         "version": version,
+        "scope": SCOPE,
         "counts": {
             "default_config": len(settings),
             "nested_leaves": len(nested),
