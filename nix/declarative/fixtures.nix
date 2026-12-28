@@ -99,7 +99,7 @@ in
         };
       }
     ];
-    expect = "holds secrets inline: tool_server.connections[0].headers.Proxy-Authorization";
+    expect = "holds secrets inline: tool_server.connections[0].headers";
   };
   inline-secret-in-url = {
     modules = [
