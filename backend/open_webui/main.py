@@ -466,7 +466,7 @@ async def lifespan(app: FastAPI):
     if WEBUI_ADMIN_EMAIL and WEBUI_ADMIN_PASSWORD:
         if await create_admin_user(WEBUI_ADMIN_EMAIL, WEBUI_ADMIN_PASSWORD, WEBUI_ADMIN_NAME):
             # Disable signup since we now have an admin
-            await Config.upsert({'ui.enable_signup': False})
+            await Config.upsert({'ui.enable_signup': False}, skip_managed=True)
 
     if SAFE_MODE:
         await Functions.deactivate_all_functions()
@@ -695,7 +695,7 @@ async def initialize_runtime_config(app: FastAPI):
     if any('access_control' in c.get('config', {}) for c in connections):
         for connection in connections:
             migrate_access_control(connection.get('config', {}))
-        await Config.upsert({'tool_server.connections': connections})
+        await Config.upsert({'tool_server.connections': connections}, skip_managed=True)
 
     for tool_server_connection in connections if ENABLE_TOOL_SERVERS else []:
         if tool_server_connection.get('type', 'openapi') == 'mcp':

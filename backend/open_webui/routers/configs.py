@@ -354,6 +354,7 @@ async def set_tool_servers_config(
     form_data: ToolServersConfigForm,
     user=Depends(get_admin_user),
 ):
+    Config.refuse_managed({'tool_server.connections': [c.model_dump() for c in form_data.TOOL_SERVER_CONNECTIONS]})
     existing_connections = await Config.get('tool_server.connections', []) or []
     for connection in existing_connections:
         server_type = connection.get('type', 'openapi')

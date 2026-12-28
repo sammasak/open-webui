@@ -424,6 +424,7 @@ async def validate_mfa_configuration(config: MfaConfigForm | None = None):
 
 async def update_mfa_config(request, updates: dict) -> bool:
     """Apply configuration and any account revocations in the same transaction."""
+    Config.refuse_managed(updates)
     relevant = {field: updates[key] for field, key in MFA_CONFIG_KEYS.items() if key in updates}
     if not relevant:
         await Config.upsert(updates)
