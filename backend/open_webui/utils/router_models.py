@@ -193,7 +193,7 @@ async def heal_router_models(models: list[dict], config: dict) -> list[dict]:
                     if model and model.is_active:
                         await Models.toggle_model_by_id(router_model['id'])
 
-        await Config.upsert({'router.models': router_models})
+        await Config.upsert({'router.models': router_models}, skip_managed=True)
         for key in LEGACY_CONFIG_KEYS:
             if key in legacy:
                 await Config.delete(key)

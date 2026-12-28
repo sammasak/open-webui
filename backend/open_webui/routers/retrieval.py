@@ -618,6 +618,7 @@ async def update_embedding_config(request: Request, form_data: EmbeddingModelUpd
             updates['rag.azure_openai.api_key'] = form_data.azure_openai_config.key or ''
             updates['rag.azure_openai.api_version'] = form_data.azure_openai_config.version or ''
         config.update(updates)
+        Config.refuse_managed(updates)
 
         await load_embedding_model(request.app, config)
         await Config.upsert(updates)
@@ -644,6 +645,8 @@ async def update_embedding_config(request: Request, form_data: EmbeddingModelUpd
                 'version': config['rag.azure_openai.api_version'],
             },
         }
+    except HTTPException:
+        raise
     except Exception as e:
         log.exception(f'Problem updating embedding model: {e}')
         raise HTTPException(
@@ -1095,6 +1098,10 @@ async def update_rag_config(request: Request, form_data: ConfigForm, user=Depend
             )
         except ToolSearchError as e:
             raise HTTPException(400, str(e))
+    web = form_data.web.model_dump(exclude_unset=True) if form_data.web is not None else {}
+    if web.get('BRAVE_SEARCH_CONTEXT_TOKENS', 0) is None:
+        web.pop('BRAVE_SEARCH_CONTEXT_TOKENS')
+    Config.refuse_managed(updates | {RETRIEVAL_CONFIG_KEYS[f]: v for f, v in web.items() if f in RETRIEVAL_CONFIG_KEYS})
     try:
         await load_reranking_model(request.app, config)
     except Exception as e:

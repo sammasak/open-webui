@@ -10,15 +10,14 @@ failure (no more fire-and-forget create_task).
 
 from __future__ import annotations
 
-import json
+import copy
 import logging
-import os
 import time
-from pathlib import Path
 from typing import Any, ClassVar
 
 from fastapi.encoders import jsonable_encoder
 from open_webui.internal.db import Base, get_async_db, get_async_db_context
+from open_webui.utils.managed_config import MANAGED, refuse
 from sqlalchemy import JSON, BigInteger, Column, Text, delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -118,11 +117,8 @@ class Config(Base):
     DEFAULTS: ClassVar[dict[str, Any]] = {}
     PERSISTENT_ENABLED: ClassVar[bool] = True
     OAUTH_PERSISTENT_ENABLED: ClassVar[bool] = False
-    MANAGED: ClassVar[frozenset[str]] = frozenset(
-        json.loads(Path(os.environ['OPEN_WEBUI_MANAGED_CONFIG']).read_text())
-        if os.environ.get('OPEN_WEBUI_MANAGED_CONFIG')
-        else []
-    )
+    MANAGED: ClassVar[frozenset[str]] = MANAGED
+    refuse_managed = staticmethod(refuse)
 
     # Class methods
 
@@ -140,7 +136,7 @@ class Config(Base):
 
     @classmethod
     def default_value(cls, key: str, default: Any = None) -> Any:
-        return cls.DEFAULTS.get(key, default)
+        return copy.deepcopy(cls.DEFAULTS.get(key, default))
 
     @classmethod
     def persistent_enabled_for(cls, key: str) -> bool:
@@ -183,7 +179,7 @@ class Config(Base):
     async def get_namespace(namespace: str) -> dict:
         """Get all config keys under a dotted namespace."""
         default_values = {
-            key: value
+            key: copy.deepcopy(value)
             for key, value in Config.DEFAULTS.items()
             if key.startswith(f'{namespace}.') and not Config.persistent_enabled_for(key)
         }
@@ -199,16 +195,17 @@ class Config(Base):
     async def get_all() -> dict:
         """Get all config as {key: value}."""
         if not Config.PERSISTENT_ENABLED:
-            return dict(Config.DEFAULTS)
+            return copy.deepcopy(Config.DEFAULTS)
         async with get_async_db() as db:
             result = await db.execute(select(Config))
             values = {row.key: row.value for row in result.scalars().all()}
-            values.update({key: value for key, value in Config.DEFAULTS.items() if not Config.persistent_enabled_for(key)})
+            values.update({k: copy.deepcopy(v) for k, v in Config.DEFAULTS.items() if not Config.persistent_enabled_for(k)})
             return values
 
     @staticmethod
-    async def upsert(updates: dict, *, db: AsyncSession | None = None) -> None:
+    async def upsert(updates: dict, *, db: AsyncSession | None = None, skip_managed: bool = False) -> None:
         """Upsert multiple config key-value pairs. Raises on failure."""
+        skip_managed or refuse(updates)
         persistent_updates = {}
         for key, value in updates.items():
             if key in Config.MANAGED:

@@ -92,7 +92,7 @@ async def import_legacy_config_json():
     if not os.path.exists(f'{DATA_DIR}/config.json'):
         return
     with open(f'{DATA_DIR}/config.json', 'r') as _f:
-        await Config.upsert(JSONCodec.loads(_f.read()))
+        await Config.upsert(JSONCodec.loads(_f.read()), skip_managed=True)
     os.rename(f'{DATA_DIR}/config.json', f'{DATA_DIR}/old_config.json')
 
 

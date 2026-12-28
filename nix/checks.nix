@@ -83,6 +83,42 @@ assert lib.assertMsg (evaluates
         }
         python3 -I ${./settings}/registry.py ${pkg.src}/backend/open_webui --version ${pkg.version} > $out
       '';
+  managed-config =
+    let
+      backend = pkg.overridePythonAttrs (_: {
+        makeWrapperArgs = [ ];
+      });
+      py = pkgs.python3.withPackages (ps: [
+        (ps.toPythonModule backend)
+        ps.pytest
+      ]);
+      test = "${./managed}/test_managed_config.py";
+      seeded = "-k 'admin_form_change_refused and ENABLE_TOOL_SANDBOX or admin_form_mixed or import_mixed and ldap'";
+    in
+    pkgs.runCommand "open-webui-managed-config"
+      {
+        nativeBuildInputs = [ pkgs.ruff ];
+      }
+      ''
+        ruff check --isolated --no-cache --select E4,E7,E9,F,B ${./managed}
+        export HOME="$TMPDIR/home" PYTHONDONTWRITEBYTECODE=1
+        mkdir -p "$HOME" $out
+        MANAGED_CONFIG_WORK="$TMPDIR/run" ${py}/bin/python3 -m pytest -p no:cacheprovider -q ${test} \
+          > $out/pytest.log 2>&1 || { cat $out/pytest.log; tail -c 4000 "$TMPDIR/run/serve.log"; exit 1; }
+        tail -n 3 $out/pytest.log
+        mkdir "$TMPDIR/seed"
+        cp -r ${backend}/${pkgs.python3.sitePackages}/open_webui "$TMPDIR/seed/"
+        chmod -R u+w "$TMPDIR/seed"
+        substituteInPlace "$TMPDIR/seed/open_webui/utils/managed_config.py" \
+          --replace-fail "raise ManagedConfigError(changed)" "pass"
+        if PYTHONPATH="$TMPDIR/seed" MANAGED_CONFIG_WORK="$TMPDIR/seed-run" ${py}/bin/python3 -m pytest \
+          -p no:cacheprovider -q ${seeded} ${test} > $out/seed.log 2>&1; then
+          cat $out/seed.log; echo "the tests pass with the guard removed"; exit 1
+        fi
+        grep -q "3 failed" $out/seed.log && grep -q "assert 200 == 403" $out/seed.log \
+          || { cat $out/seed.log; exit 1; }
+        grep -E "^(FAILED|E  +assert 200 == 403)" $out/seed.log | sort -u
+      '';
   upstream-delta =
     pkgs.runCommand "open-webui-upstream-delta"
       {
