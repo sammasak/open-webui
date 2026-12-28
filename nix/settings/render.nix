@@ -55,10 +55,13 @@ let
   userinfo = s: builtins.match ".*://[^/@]+:[^/@]+@.*" s != null;
   parsed =
     s:
-    let
-      r = builtins.tryEval (builtins.fromJSON s);
-    in
-    if r.success && (lib.isAttrs r.value || lib.isList r.value) then r.value else null;
+    if builtins.match "[[:space:]]*[[{].*" s != null then
+      let
+        v = builtins.fromJSON s;
+      in
+      if lib.isAttrs v || lib.isList v then v else null
+    else
+      null;
   leaks =
     prefix: v:
     if lib.isAttrs v then
