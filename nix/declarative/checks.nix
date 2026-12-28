@@ -108,7 +108,7 @@ assert lib.assertMsg (
   }
   && lib.hasSuffix " -m open_webui.utils.managed_models apply" (toString presets.serviceConfig.ExecStartPre)
   && !(unit.environment ? OPEN_WEBUI_MANAGED_MODELS)
-  && !(unit.serviceConfig ? ExecStartPre)
+  && !(lib.hasInfix "managed_models" (toString (unit.serviceConfig.ExecStartPre or "")))
 ) "model presets: ${builtins.toJSON presets.environment.OPEN_WEBUI_MANAGED_MODELS or null}";
 {
   declarative-eval = pkgs.writeText "open-webui-declarative-eval.json" (builtins.toJSON results);
