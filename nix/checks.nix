@@ -78,7 +78,9 @@ assert lib.assertMsg (evaluates
       ''
         ruff check --isolated --no-cache --select E4,E7,E9,F,B ${./settings}
         python3 -I ${./settings}/test_registry.py
-        python3 -I ${./settings}/registry.py ${pkg.src}/backend/open_webui --version ${pkg.version} --check ${./settings + "/v${pkg.version}.json"}
+        python3 -I ${./settings}/registry.py ${pkg.src}/backend/open_webui --version ${pkg.version} --check ${
+          ./settings + "/v${pkg.version}.json"
+        }
         python3 -I ${./settings}/registry.py ${pkg.src}/backend/open_webui --version ${pkg.version} > $out
       '';
   upstream-delta =
