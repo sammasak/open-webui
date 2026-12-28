@@ -6,7 +6,7 @@ delta, patches, limit = open(sys.argv[1]).read(), open(sys.argv[2]).read(), int(
 upstream, source = Path(sys.argv[4]), sys.argv[5].rstrip("/") + "/"
 parts = re.split(r"^diff -ruN \S+ (\S+)\n", delta, flags=re.M)[1:]
 owned, added, changed = [], [], 0
-for target, section in zip(parts[0::2], parts[1::2]):
+for target, section in zip(parts[0::2], parts[1::2], strict=True):
     path = target.removeprefix(source)
     (owned if (upstream / path).exists() else added).append(path)
     hunks = section.split("\n@@", 1)[1] if "\n@@" in section else ""
