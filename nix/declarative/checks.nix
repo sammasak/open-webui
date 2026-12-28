@@ -38,10 +38,12 @@ let
   results = lib.mapAttrs (_: probe) fixtures;
   wrong = lib.filterAttrs (
     n: f:
-    if lib.elem f.expect [
-      "ok"
-      "error"
-    ] then
+    if
+      lib.elem f.expect [
+        "ok"
+        "error"
+      ]
+    then
       results.${n} != f.expect
     else
       !(lib.hasInfix f.expect results.${n})
@@ -58,7 +60,8 @@ let
     TOOL_SERVER_CONNECTIONS = ''[{"type":"mcp","url":"http://127.0.0.1:8099/mcp"}]'';
   };
 in
-assert lib.assertMsg (wrong == { }) "declarative fixtures: ${builtins.toJSON (lib.mapAttrs (n: _: results.${n}) wrong)}";
+assert lib.assertMsg (wrong == { })
+  "declarative fixtures: ${builtins.toJSON (lib.mapAttrs (n: _: results.${n}) wrong)}";
 assert lib.assertMsg (
   lib.intersectAttrs rendered unit.environment == rendered
 ) "rendered environment: ${builtins.toJSON (lib.intersectAttrs rendered unit.environment)}";

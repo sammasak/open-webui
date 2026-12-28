@@ -50,7 +50,9 @@ in
     ];
     systemd.services.open-webui = {
       environment = out.environment // {
-        OPEN_WEBUI_MANAGED_CONFIG = "${pkgs.writeText "open-webui-managed.json" (builtins.toJSON out.managed)}";
+        OPEN_WEBUI_MANAGED_CONFIG = "${pkgs.writeText "open-webui-managed.json" (
+          builtins.toJSON out.managed
+        )}";
       };
       serviceConfig = lib.mkIf (out.credentials != [ ]) {
         LoadCredential = out.credentials;

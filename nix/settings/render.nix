@@ -49,9 +49,9 @@ let
   plain = lib.filterAttrs (_: e: !(e.secret or false)) eligible;
   envOf = key: lib.head entries.${key}.env;
   path = lib.splitString ".";
-  prefixes = lib.filter (
-    k: lib.any (o: lib.hasPrefix "${k}." o) (lib.attrNames eligible)
-  ) (lib.attrNames eligible);
+  prefixes = lib.filter (k: lib.any (o: lib.hasPrefix "${k}." o) (lib.attrNames eligible)) (
+    lib.attrNames eligible
+  );
   tree =
     f: set:
     assert lib.assertMsg (prefixes == [ ]) "settings keys nest inside other keys: ${toString prefixes}";

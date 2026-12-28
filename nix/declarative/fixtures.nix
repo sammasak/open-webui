@@ -66,12 +66,15 @@ in
   };
   secret-in-store = {
     modules = with' {
-      services.open-webui.declarative.secretFiles.audio.stt.deepgram.api_key = "${builtins.storeDir}/synthetic";
+      services.open-webui.declarative.secretFiles.audio.stt.deepgram.api_key =
+        "${builtins.storeDir}/synthetic";
     };
     expect = "point into the Nix store: audio.stt.deepgram.api_key";
   };
   secret-path-literal = {
-    modules = with' { services.open-webui.declarative.secretFiles.audio.stt.deepgram.api_key = ./fixtures.nix; };
+    modules = with' {
+      services.open-webui.declarative.secretFiles.audio.stt.deepgram.api_key = ./fixtures.nix;
+    };
     expect = "error";
   };
 }
