@@ -58,7 +58,10 @@ let
     lib.foldl' lib.recursiveUpdate { } (
       lib.mapAttrsToList (key: e: lib.setAttrByPath (path key) (f key e)) set
     );
-  upstream = e: lib.optionalString (e ? default) " Upstream default: `${e.default}`.";
+  upstream =
+    e:
+    lib.optionalString (e ? default)
+      " Upstream default: `${if lib.isString e.default then e.default else builtins.toJSON e.default}`.";
   pins =
     key:
     lib.optionalString (owner key != key)
