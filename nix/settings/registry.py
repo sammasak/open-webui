@@ -5,7 +5,11 @@ import re
 import sys
 from pathlib import Path
 
-SECRET = re.compile(r"(^|_)(API_?KEYS?|SECRET|PASSWORD|TOKEN|CLIENT_SECRET|PRIVATE_KEY|KEY)($|_)", re.I)
+SECRET = re.compile(r"(^|_)(API_?KEYS?|SECRET|SK|PASSWORD|TOKEN|PRIVATE_KEY|KEY|API_AUTH|WEBHOOK_URL)($|_)", re.I)
+NOT_SECRET = re.compile(r"_METHOD$|_ENDPOINTS?$|_EXPIRES_IN$|(?<!WEBHOOK)_URL$", re.I)
+PLAIN = {"bool", "int", "float", "object"}
+UNIT = re.compile(r"_(MB|KB|BYTES|SIZE|AGE|TIMEOUT|INTERVAL|SECONDS|MINUTES|HOURS|DAYS|TTL|EXPIRES_IN|DURATION)(?=$|_)", re.I)
+FIELDS = ("type", "env", "secret", "default", "conversion", "unit", "separator")
 DEPTH = 12
 
 
@@ -129,8 +133,15 @@ def entry(src: Source, value: ast.AST, symbol: str | None) -> dict[str, object]:
     literal = [d for d in defaults if d is not None]
     if len(envs) == 1 and len(literal) == 1:
         out["default"] = literal[0]
-    if any(SECRET.search(e) for e in envs) or (symbol and SECRET.search(symbol)):
+    names = [*envs, *([symbol] if symbol else [])]
+    if out["type"] not in PLAIN and any(SECRET.search(n) and not NOT_SECRET.search(n) for n in names):
         out["secret"] = True
+    unit = next((ms[-1].group(1).upper() for n in names if (ms := list(UNIT.finditer(n)))), None)
+    if out["type"] in ("int", "float", "str", "unknown") and unit:
+        out["unit"] = unit
+    split = re.search(r"\.split\('([^']+)'\)", ast.unparse(resolved))
+    if out["type"] == "list" and split:
+        out["separator"] = split.group(1)
     if len(envs) > 1:
         out["ambiguous"] = True
     if any(isinstance(n, ast.BinOp) and isinstance(n.op, (ast.Mult, ast.Div)) for n in ast.walk(resolved)):
@@ -166,6 +177,7 @@ def registry(backend: Path, version: str) -> dict[str, object]:
                         nested[path] = entry(src, nv, nv.id if isinstance(nv, ast.Name) else None)
     gaps = sorted(k for k, v in settings.items() if not v["env"])
     untyped = sorted(k for k, v in settings.items() if v["type"] == "unknown")
+    units = sorted(k for k, v in {**settings, **nested}.items() if "unit" in v)
     return {
         "format_version": 1,
         "version": version,
@@ -175,23 +187,27 @@ def registry(backend: Path, version: str) -> dict[str, object]:
             "without_env": len(gaps),
             "untyped": len(untyped),
             "distinct_literal_env_names": len(src.env_names),
+            "unit_hints": len(units),
         },
         "gaps": gaps,
         "untyped": untyped,
+        "units": units,
+        "env_names": sorted(src.env_names),
         "settings": dict(sorted(settings.items())),
         "nested": dict(sorted(nested.items())),
     }
 
 
 def drift(old: dict[str, object], new: dict[str, object]) -> list[str]:
-    out = []
+    a_env, b_env = set(old["env_names"]), set(new["env_names"])
+    out = [f"added env {n}" for n in sorted(b_env - a_env)] + [f"removed env {n}" for n in sorted(a_env - b_env)]
     for scope in ("settings", "nested"):
         a, b = old[scope], new[scope]
         assert isinstance(a, dict) and isinstance(b, dict)
         out += [f"added {scope} {k}" for k in sorted(b.keys() - a.keys())]
         out += [f"removed {scope} {k}" for k in sorted(a.keys() - b.keys())]
         for k in sorted(a.keys() & b.keys()):
-            for field in ("type", "env", "secret"):
+            for field in FIELDS:
                 if a[k].get(field) != b[k].get(field):
                     out.append(f"changed {scope} {k} {field}: {a[k].get(field)!r} -> {b[k].get(field)!r}")
     return out

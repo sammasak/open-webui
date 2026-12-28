@@ -38,6 +38,8 @@ with tempfile.TemporaryDirectory() as d:
     check("default", s["auth.signup"]["default"], "True")
     check("int", s["net.timeout"]["type"], "int")
     check("conversion flagged", s["file.max_size"].get("conversion"), True)
+    check("unit hints", (s["net.timeout"].get("unit"), s["file.max_size"].get("unit")), ("TIMEOUT", "MB"))
+    check("env names listed", "AIOHTTP_CLIENT_TIMEOUT" in reg["env_names"], True)
     check("try branch traced", (s["tool_server.connections"]["env"], s["tool_server.connections"]["type"]),
           (["TOOL_SERVER_CONNECTIONS"], "json"))
     check("alias is ambiguous and secret", (s["openai.api_key"].get("ambiguous"), s["openai.api_key"].get("secret")),
@@ -58,6 +60,12 @@ with tempfile.TemporaryDirectory() as d:
         "type change": (config.replace("TIMEOUT = int(os.getenv('AIOHTTP_CLIENT_TIMEOUT', '300'))",
                                        "TIMEOUT = os.getenv('AIOHTTP_CLIENT_TIMEOUT', '300')"),
                         "changed settings net.timeout type: 'int' -> 'str'"),
+        "default change": (config.replace("'AIOHTTP_CLIENT_TIMEOUT', '300'", "'AIOHTTP_CLIENT_TIMEOUT', '30'"),
+                           "changed settings net.timeout default: '300' -> '30'"),
+        "conversion": (config.replace("TIMEOUT = int(os.getenv('AIOHTTP_CLIENT_TIMEOUT', '300'))",
+                                      "TIMEOUT = int(os.getenv('AIOHTTP_CLIENT_TIMEOUT', '300')) * 60"),
+                       "changed settings net.timeout conversion: None -> True"),
+        "startup env name": (config + "\nSTARTUP = os.getenv('NEW_STARTUP_FLAG', '')\n", "added env NEW_STARTUP_FLAG"),
     }
     for name, (text, want) in seeded.items():
         (work / "config.py").write_text(text)

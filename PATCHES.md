@@ -14,7 +14,7 @@
 |---|---|---|
 | `extensions/maps` | MCP server with an MCP App: place search, routes and a saved itinerary on an OpenStreetMap map in the chat | owner's call, not offered |
 | `flake.nix`, `flake.lock`, `nix/` | the Nix package (backend and frontend from this tree, offline assets pinned), `open-webui-maps`, and checks: offline launch, unfree opt-in by name, extension-free base package, upstream delta against `nix/upstream.nix` | owner's call, not offered |
-| `nix/settings` | settings registry (N1): an AST read of `config.py` and `env.py` that lists every `DEFAULT_CONFIG` key with type, env names, default, secret, alias and unit-conversion flags, nested permission leaves, and the gaps; `v<version>.json` is the reviewed baseline and the `settings-registry` check fails on drift | owner's call, not offered |
+| `nix/settings` | settings registry (N1): an AST read of `config.py` and `env.py` that lists every `DEFAULT_CONFIG` key with type, env names, default (the environment string), secret (string-like values with a credential name), alias, unit-conversion and unit-name hints, list separators, nested permission leaves, every literal environment name, and the gaps; `v<version>.json` is the reviewed baseline and the `settings-registry` check fails on drift | owner's call, not offered |
 | `PATCHES.md` | this list; `nix/checks.nix` `upstream-delta` fails when a changed upstream file is not named here | no |
 
 Extensions are standalone services registered as tool servers; they import nothing from `open_webui`, and the base package contains none of them. Upstream branding and the licence files are kept; the package installs `LICENSE`, `LICENSE_NOTICE` and `LICENSE_HISTORY` under `share/doc/open-webui`.
