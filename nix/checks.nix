@@ -106,7 +106,8 @@ assert lib.assertMsg (evaluates
         MANAGED_CONFIG_WORK="$TMPDIR/run" ${py}/bin/python3 -m pytest -p no:cacheprovider -q ${test} \
           > $out/pytest.log 2>&1 || { cat $out/pytest.log; tail -c 4000 "$TMPDIR/run/serve.log"; exit 1; }
         tail -n 3 $out/pytest.log
-        cp -r ${backend.src}/backend "$TMPDIR/seed"
+        mkdir "$TMPDIR/seed"
+        cp -r ${backend}/${pkgs.python3.sitePackages}/open_webui "$TMPDIR/seed/"
         chmod -R u+w "$TMPDIR/seed"
         substituteInPlace "$TMPDIR/seed/open_webui/utils/managed_config.py" \
           --replace-fail "raise ManagedConfigError(changed)" "pass"
