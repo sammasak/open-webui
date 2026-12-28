@@ -10,8 +10,11 @@ failure (no more fire-and-forget create_task).
 
 from __future__ import annotations
 
+import json
 import logging
+import os
 import time
+from pathlib import Path
 from typing import Any, ClassVar
 
 from fastapi.encoders import jsonable_encoder
@@ -115,6 +118,11 @@ class Config(Base):
     DEFAULTS: ClassVar[dict[str, Any]] = {}
     PERSISTENT_ENABLED: ClassVar[bool] = True
     OAUTH_PERSISTENT_ENABLED: ClassVar[bool] = False
+    MANAGED: ClassVar[frozenset[str]] = frozenset(
+        json.loads(Path(os.environ['OPEN_WEBUI_MANAGED_CONFIG']).read_text())
+        if os.environ.get('OPEN_WEBUI_MANAGED_CONFIG')
+        else []
+    )
 
     # Class methods
 
@@ -136,7 +144,7 @@ class Config(Base):
 
     @classmethod
     def persistent_enabled_for(cls, key: str) -> bool:
-        if not cls.PERSISTENT_ENABLED:
+        if not cls.PERSISTENT_ENABLED or key in cls.MANAGED:
             return False
         if key.startswith('oauth.') and not cls.OAUTH_PERSISTENT_ENABLED:
             return False
@@ -195,8 +203,7 @@ class Config(Base):
         async with get_async_db() as db:
             result = await db.execute(select(Config))
             values = {row.key: row.value for row in result.scalars().all()}
-            if not Config.OAUTH_PERSISTENT_ENABLED:
-                values.update({key: value for key, value in Config.DEFAULTS.items() if key.startswith('oauth.')})
+            values.update({key: value for key, value in Config.DEFAULTS.items() if not Config.persistent_enabled_for(key)})
             return values
 
     @staticmethod
@@ -204,6 +211,8 @@ class Config(Base):
         """Upsert multiple config key-value pairs. Raises on failure."""
         persistent_updates = {}
         for key, value in updates.items():
+            if key in Config.MANAGED:
+                continue
             value = _json_value(value)
             if Config.persistent_enabled_for(key):
                 persistent_updates[key] = value

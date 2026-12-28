@@ -25,7 +25,16 @@
         default = pkgs.open-webui;
         inherit (pkgs) open-webui open-webui-maps;
       };
-      checks.${system} = import ./nix/checks.nix { inherit pkgs nixpkgs overlay; };
+      nixosModules = {
+        default = ./nix/declarative/module.nix;
+        declarative = ./nix/declarative/module.nix;
+      };
+      checks.${system} =
+        import ./nix/checks.nix { inherit pkgs nixpkgs overlay; }
+        // import ./nix/declarative/checks.nix {
+          inherit pkgs nixpkgs;
+          module = ./nix/declarative/module.nix;
+        };
       formatter.${system} = pkgs.nixfmt;
     };
 }
