@@ -23,7 +23,10 @@ def check(name: str, got: object, want: object) -> None:
 
 with tempfile.TemporaryDirectory() as d:
     work = Path(d) / "backend"
-    shutil.copytree(HERE / "fixture", work)
+    shutil.copytree(HERE / "fixture", work, copy_function=shutil.copyfile)
+    for f in work.iterdir():
+        f.chmod(0o644)
+    work.chmod(0o755)
     done = run(work)
     check("fixture generates", done.returncode, 0)
     reg = json.loads(done.stdout)
