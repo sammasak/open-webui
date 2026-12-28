@@ -243,9 +243,6 @@ python3Packages'.buildPythonApplication (finalAttrs: {
       free = false;
     };
     mainProgram = "open-webui";
-    maintainers = with lib.maintainers; [
-      shivaraj-bh
-      codgician
-    ];
+    maintainers = [ ];
   };
 })
