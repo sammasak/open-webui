@@ -1,13 +1,14 @@
 {
  "format_version": 1,
  "version": "0.14.3",
+ "scope": "keys registered in DEFAULT_CONFIG and literal environment names in config.py and env.py, read without executing them; a key here is discovered, not proven configurable, and unit_hint is taken from names only",
  "counts": {
   "default_config": 490,
   "nested_leaves": 79,
   "without_env": 10,
-  "untyped": 17,
+  "untyped": 7,
   "distinct_literal_env_names": 1042,
-  "unit_hints": 26
+  "unit_hints": 18
  },
  "gaps": [
   "image_generation.default_model",
@@ -24,20 +25,10 @@
  "untyped": [
   "audio.realtime.input_params",
   "auth.reauthentication_max_age",
-  "automations.max_concurrent",
   "chat.context_compaction.retention_percentage",
   "oauth.group_default_share",
-  "ollama.base_urls",
-  "openai.api_base_urls",
-  "openai.api_keys",
   "rag.content_extraction_engine",
-  "rag.file.max_count",
-  "rag.file.max_size",
   "rag.full_context_char_threshold",
-  "subagents.max_async",
-  "subagents.max_concurrent",
-  "subagents.max_iterations",
-  "subagents.max_output",
   "tools.sandbox.engine"
  ],
  "units": [
@@ -50,20 +41,12 @@
   "chat.programmatic_tool_calling.timeout",
   "code_execution.jupyter.timeout",
   "code_interpreter.jupyter.timeout",
-  "image_generation.size",
-  "images.edit.size",
-  "knowledge.max_file_size",
   "memories.review_interval_turns",
   "oauth.client.timeout",
   "oauth.timeout",
-  "rag.chunk_min_size_target",
-  "rag.chunk_size",
   "rag.docling_api_timeout",
-  "rag.embedding_batch_size",
   "rag.external_reranker_timeout",
-  "rag.file.max_size",
   "rag.mineru_api_timeout",
-  "rag.reranking_batch_size",
   "web.loader.firecrawl_timeout",
   "web.loader.playwright_timeout",
   "web.loader.timeout"
@@ -1335,18 +1318,15 @@
   "audio.stt.openai.api_base_url": {
    "type": "str",
    "env": [
-    "AUDIO_STT_OPENAI_API_BASE_URL",
-    "OPENAI_API_BASE_URL"
+    "AUDIO_STT_OPENAI_API_BASE_URL"
    ],
    "symbol": "AUDIO_STT_OPENAI_API_BASE_URL",
-   "line": 1624,
-   "ambiguous": true
+   "line": 1624
   },
   "audio.stt.openai.api_key": {
    "type": "str",
    "env": [
     "AUDIO_STT_OPENAI_API_KEY",
-    "CUSTOM_NAME",
     "OPENAI_API_BASE_URL",
     "OPENAI_API_BASE_URLS",
     "OPENAI_API_KEY",
@@ -1354,6 +1334,9 @@
    ],
    "symbol": "AUDIO_STT_OPENAI_API_KEY",
    "line": 1626,
+   "defaults": [
+    ""
+   ],
    "secret": true,
    "ambiguous": true
   },
@@ -1462,18 +1445,15 @@
   "audio.tts.openai.api_base_url": {
    "type": "str",
    "env": [
-    "AUDIO_TTS_OPENAI_API_BASE_URL",
-    "OPENAI_API_BASE_URL"
+    "AUDIO_TTS_OPENAI_API_BASE_URL"
    ],
    "symbol": "AUDIO_TTS_OPENAI_API_BASE_URL",
-   "line": 1665,
-   "ambiguous": true
+   "line": 1665
   },
   "audio.tts.openai.api_key": {
    "type": "str",
    "env": [
     "AUDIO_TTS_OPENAI_API_KEY",
-    "CUSTOM_NAME",
     "OPENAI_API_BASE_URL",
     "OPENAI_API_BASE_URLS",
     "OPENAI_API_KEY",
@@ -1481,17 +1461,19 @@
    ],
    "symbol": "AUDIO_TTS_OPENAI_API_KEY",
    "line": 1666,
+   "defaults": [
+    ""
+   ],
    "secret": true,
    "ambiguous": true
   },
   "audio.tts.openai.params": {
-   "type": "object",
+   "type": "json",
    "env": [
     "AUDIO_TTS_OPENAI_PARAMS"
    ],
    "symbol": "AUDIO_TTS_OPENAI_PARAMS",
-   "line": 1674,
-   "default": ""
+   "line": 1674
   },
   "audio.tts.realtime.prompt_template": {
    "type": "str",
@@ -1544,6 +1526,9 @@
    ],
    "symbol": "API_KEYS_ALLOWED_ENDPOINTS",
    "line": 2704,
+   "defaults": [
+    ""
+   ],
    "ambiguous": true
   },
   "auth.api_key.endpoint_restrictions": {
@@ -1554,6 +1539,9 @@
    ],
    "symbol": "ENABLE_API_KEYS_ENDPOINT_RESTRICTIONS",
    "line": 2696,
+   "defaults": [
+    "False"
+   ],
    "ambiguous": true
   },
   "auth.enable_api_keys": {
@@ -1582,7 +1570,10 @@
    ],
    "symbol": "BROWSER_SESSION_MAX_AGE",
    "line": 2740,
-   "unit": "AGE",
+   "defaults": [
+    "4w"
+   ],
+   "unit_hint": "AGE",
    "ambiguous": true
   },
   "auth.mfa.allow_oauth_bypass": {
@@ -1620,7 +1611,7 @@
    "symbol": "REAUTHENTICATION_MAX_AGE",
    "line": 2709,
    "default": "5m",
-   "unit": "AGE"
+   "unit_hint": "AGE"
   },
   "auth.session_expiry": {
    "type": "str",
@@ -1630,7 +1621,10 @@
    ],
    "symbol": "SESSION_MAX_AGE",
    "line": 2739,
-   "unit": "EXPIRES_IN",
+   "defaults": [
+    "90d"
+   ],
+   "unit_hint": "EXPIRES_IN",
    "ambiguous": true
   },
   "automations.auth_token_expires_in": {
@@ -1641,7 +1635,7 @@
    "symbol": "AUTOMATION_AUTH_TOKEN_EXPIRES_IN",
    "line": 2226,
    "default": "1h",
-   "unit": "EXPIRES_IN"
+   "unit_hint": "EXPIRES_IN"
   },
   "automations.code_timeout": {
    "type": "int",
@@ -1651,7 +1645,7 @@
    "symbol": "AUTOMATION_CODE_TIMEOUT",
    "line": 2229,
    "default": "30",
-   "unit": "TIMEOUT"
+   "unit_hint": "TIMEOUT"
   },
   "automations.enable": {
    "type": "bool",
@@ -1663,13 +1657,12 @@
    "default": "True"
   },
   "automations.max_concurrent": {
-   "type": "unknown",
+   "type": "int",
    "env": [
     "AUTOMATION_MAX_CONCURRENT"
    ],
    "symbol": "AUTOMATION_MAX_CONCURRENT",
-   "line": 2223,
-   "default": ""
+   "line": 2223
   },
   "automations.max_count": {
    "type": "str",
@@ -1688,7 +1681,7 @@
    "symbol": "AUTOMATION_MIN_INTERVAL",
    "line": 2220,
    "default": "",
-   "unit": "INTERVAL"
+   "unit_hint": "INTERVAL"
   },
   "automations.webhooks.enable": {
    "type": "bool",
@@ -1841,7 +1834,7 @@
    "symbol": "PROGRAMMATIC_TOOL_CALLING_TIMEOUT",
    "line": 2424,
    "default": "30",
-   "unit": "TIMEOUT"
+   "unit_hint": "TIMEOUT"
   },
   "chat.tool_call_labels.enable": {
    "type": "bool",
@@ -2107,7 +2100,7 @@
    "symbol": "CODE_EXECUTION_JUPYTER_TIMEOUT",
    "line": 407,
    "default": "60",
-   "unit": "TIMEOUT"
+   "unit_hint": "TIMEOUT"
   },
   "code_execution.jupyter.url": {
    "type": "str",
@@ -2144,6 +2137,9 @@
    ],
    "symbol": "CODE_INTERPRETER_JUPYTER_AUTH",
    "line": 424,
+   "defaults": [
+    ""
+   ],
    "ambiguous": true
   },
   "code_interpreter.jupyter.auth_password": {
@@ -2154,6 +2150,9 @@
    ],
    "symbol": "CODE_INTERPRETER_JUPYTER_AUTH_PASSWORD",
    "line": 435,
+   "defaults": [
+    ""
+   ],
    "secret": true,
    "ambiguous": true
   },
@@ -2165,6 +2164,9 @@
    ],
    "symbol": "CODE_INTERPRETER_JUPYTER_AUTH_TOKEN",
    "line": 429,
+   "defaults": [
+    ""
+   ],
    "secret": true,
    "ambiguous": true
   },
@@ -2176,7 +2178,10 @@
    ],
    "symbol": "CODE_INTERPRETER_JUPYTER_TIMEOUT",
    "line": 440,
-   "unit": "TIMEOUT",
+   "defaults": [
+    "60"
+   ],
+   "unit_hint": "TIMEOUT",
    "ambiguous": true
   },
   "code_interpreter.jupyter.url": {
@@ -2187,6 +2192,9 @@
    ],
    "symbol": "CODE_INTERPRETER_JUPYTER_URL",
    "line": 422,
+   "defaults": [
+    ""
+   ],
    "ambiguous": true
   },
   "code_interpreter.prompt_template": {
@@ -2280,13 +2288,12 @@
    "secret": true
   },
   "image_generation.automatic1111.api_params": {
-   "type": "object",
+   "type": "json",
    "env": [
     "AUTOMATIC1111_PARAMS"
    ],
    "symbol": "AUTOMATIC1111_PARAMS",
-   "line": 1416,
-   "default": ""
+   "line": 1416
   },
   "image_generation.automatic1111.base_url": {
    "type": "str",
@@ -2317,13 +2324,12 @@
    "default": ""
   },
   "image_generation.comfyui.nodes": {
-   "type": "list",
+   "type": "json",
    "env": [
     "COMFYUI_WORKFLOW_NODES"
    ],
    "symbol": "COMFYUI_WORKFLOW_NODES",
-   "line": 1541,
-   "default": ""
+   "line": 1541
   },
   "image_generation.comfyui.workflow": {
    "type": "str",
@@ -2363,6 +2369,9 @@
    ],
    "symbol": "IMAGES_GEMINI_API_BASE_URL",
    "line": 1558,
+   "defaults": [
+    ""
+   ],
    "ambiguous": true
   },
   "image_generation.gemini.api_key": {
@@ -2373,6 +2382,9 @@
    ],
    "symbol": "IMAGES_GEMINI_API_KEY",
    "line": 1559,
+   "defaults": [
+    ""
+   ],
    "secret": true,
    "ambiguous": true
   },
@@ -2397,17 +2409,14 @@
   "image_generation.openai.api_base_url": {
    "type": "str",
    "env": [
-    "IMAGES_OPENAI_API_BASE_URL",
-    "OPENAI_API_BASE_URL"
+    "IMAGES_OPENAI_API_BASE_URL"
    ],
    "symbol": "IMAGES_OPENAI_API_BASE_URL",
-   "line": 1543,
-   "ambiguous": true
+   "line": 1543
   },
   "image_generation.openai.api_key": {
    "type": "str",
    "env": [
-    "CUSTOM_NAME",
     "IMAGES_OPENAI_API_KEY",
     "OPENAI_API_BASE_URL",
     "OPENAI_API_BASE_URLS",
@@ -2416,6 +2425,9 @@
    ],
    "symbol": "IMAGES_OPENAI_API_KEY",
    "line": 1546,
+   "defaults": [
+    ""
+   ],
    "secret": true,
    "ambiguous": true
   },
@@ -2429,13 +2441,12 @@
    "default": ""
   },
   "image_generation.openai.params": {
-   "type": "object",
+   "type": "json",
    "env": [
     "IMAGES_OPENAI_PARAMS"
    ],
    "symbol": "IMAGES_OPENAI_API_PARAMS",
-   "line": 1555,
-   "default": ""
+   "line": 1555
   },
   "image_generation.prompt.enable": {
    "type": "bool",
@@ -2453,8 +2464,7 @@
    ],
    "symbol": "IMAGE_SIZE",
    "line": 1401,
-   "default": "512x512",
-   "unit": "SIZE"
+   "default": "512x512"
   },
   "image_generation.steps": {
    "type": "int",
@@ -2485,13 +2495,12 @@
    "default": ""
   },
   "images.edit.comfyui.nodes": {
-   "type": "list",
+   "type": "json",
    "env": [
     "IMAGES_EDIT_COMFYUI_WORKFLOW_NODES"
    ],
    "symbol": "IMAGES_EDIT_COMFYUI_WORKFLOW_NODES",
-   "line": 1593,
-   "default": ""
+   "line": 1593
   },
   "images.edit.comfyui.workflow": {
    "type": "str",
@@ -2532,6 +2541,9 @@
    ],
    "symbol": "IMAGES_EDIT_GEMINI_API_BASE_URL",
    "line": 1578,
+   "defaults": [
+    ""
+   ],
    "ambiguous": true
   },
   "images.edit.gemini.api_key": {
@@ -2542,6 +2554,9 @@
    ],
    "symbol": "IMAGES_EDIT_GEMINI_API_KEY",
    "line": 1579,
+   "defaults": [
+    ""
+   ],
    "secret": true,
    "ambiguous": true
   },
@@ -2557,17 +2572,14 @@
   "images.edit.openai.api_base_url": {
    "type": "str",
    "env": [
-    "IMAGES_EDIT_OPENAI_API_BASE_URL",
-    "OPENAI_API_BASE_URL"
+    "IMAGES_EDIT_OPENAI_API_BASE_URL"
    ],
    "symbol": "IMAGES_EDIT_OPENAI_API_BASE_URL",
-   "line": 1573,
-   "ambiguous": true
+   "line": 1573
   },
   "images.edit.openai.api_key": {
    "type": "str",
    "env": [
-    "CUSTOM_NAME",
     "IMAGES_EDIT_OPENAI_API_KEY",
     "OPENAI_API_BASE_URL",
     "OPENAI_API_BASE_URLS",
@@ -2576,6 +2588,9 @@
    ],
    "symbol": "IMAGES_EDIT_OPENAI_API_KEY",
    "line": 1576,
+   "defaults": [
+    ""
+   ],
    "secret": true,
    "ambiguous": true
   },
@@ -2595,8 +2610,7 @@
    ],
    "symbol": "IMAGE_EDIT_SIZE",
    "line": 1569,
-   "default": "",
-   "unit": "SIZE"
+   "default": ""
   },
   "knowledge.max_file_count": {
    "type": "int",
@@ -2612,8 +2626,7 @@
     "KNOWLEDGE_MAX_FILE_SIZE"
    ],
    "symbol": "KNOWLEDGE_MAX_FILE_SIZE",
-   "line": 1002,
-   "unit": "SIZE"
+   "line": 1002
   },
   "knowledge.max_upload_count": {
    "type": "int",
@@ -2758,6 +2771,9 @@
    ],
    "symbol": "LDAP_SEARCH_FILTERS",
    "line": 3120,
+   "defaults": [
+    ""
+   ],
    "ambiguous": true
   },
   "ldap.server.use_tls": {
@@ -2832,7 +2848,7 @@
    "symbol": "MEMORIES_REVIEW_INTERVAL_TURNS",
    "line": 414,
    "default": "10",
-   "unit": "INTERVAL"
+   "unit_hint": "INTERVAL"
   },
   "memories.system_context.enable": {
    "type": "bool",
@@ -2905,6 +2921,10 @@
    ],
    "symbol": "OAUTH_ADMIN_ROLES",
    "line": 2889,
+   "defaults": [
+    ",",
+    "admin"
+   ],
    "ambiguous": true
   },
   "oauth.allowed_domains": {
@@ -2925,6 +2945,9 @@
    ],
    "symbol": "OAUTH_ALLOWED_ROLES",
    "line": 2883,
+   "defaults": [
+    ","
+   ],
    "ambiguous": true
   },
   "oauth.audience": {
@@ -2962,7 +2985,7 @@
    "symbol": "OAUTH_CLIENT_TIMEOUT",
    "line": 377,
    "default": "",
-   "unit": "TIMEOUT"
+   "unit_hint": "TIMEOUT"
   },
   "oauth.client_id": {
    "type": "str",
@@ -3173,6 +3196,9 @@
    ],
    "symbol": "OAUTH_GROUPS_CLAIM",
    "line": 2844,
+   "defaults": [
+    "groups"
+   ],
    "ambiguous": true
   },
   "oauth.group_default_share": {
@@ -3381,7 +3407,7 @@
    "symbol": "OAUTH_TIMEOUT",
    "line": 2827,
    "default": "",
-   "unit": "TIMEOUT"
+   "unit_hint": "TIMEOUT"
   },
   "oauth.token_endpoint_auth_method": {
    "type": "str",
@@ -3430,24 +3456,26 @@
   "ollama.api_configs": {
    "type": "object",
    "env": [
-    "MARIADB_VECTOR_DB_URL",
-    "OLLAMA_API_CONFIGS",
-    "OPENAI_API_CONFIGS"
+    "OLLAMA_API_CONFIGS"
    ],
    "symbol": "OLLAMA_API_CONFIGS",
    "line": 295,
-   "ambiguous": true
+   "default": ""
   },
   "ollama.base_urls": {
-   "type": "unknown",
+   "type": "list",
    "env": [
-    "CUSTOM_NAME",
     "OLLAMA_API_BASE_URL",
     "OLLAMA_BASE_URL",
     "OLLAMA_BASE_URLS"
    ],
    "symbol": "OLLAMA_BASE_URLS",
    "line": 289,
+   "defaults": [
+    "",
+    "http://localhost:11434/api"
+   ],
+   "separator": ";",
    "ambiguous": true
   },
   "ollama.enable": {
@@ -3487,39 +3515,45 @@
    "default": ""
   },
   "openai.api_base_urls": {
-   "type": "unknown",
+   "type": "list",
    "env": [
-    "CUSTOM_NAME",
     "OPENAI_API_BASE_URL",
     "OPENAI_API_BASE_URLS"
    ],
    "symbol": "OPENAI_API_BASE_URLS",
    "line": 332,
+   "defaults": [
+    ""
+   ],
+   "separator": ";",
    "ambiguous": true
   },
   "openai.api_configs": {
    "type": "object",
    "env": [
-    "MARIADB_VECTOR_DB_URL",
     "OLLAMA_API_CONFIGS",
     "OPENAI_API_CONFIGS"
    ],
    "symbol": "OPENAI_API_CONFIGS",
    "line": 340,
+   "defaults": [
+    ""
+   ],
    "ambiguous": true
   },
   "openai.api_keys": {
-   "type": "unknown",
+   "type": "list",
    "env": [
-    "CUSTOM_NAME",
-    "OPENAI_API_BASE_URL",
-    "OPENAI_API_BASE_URLS",
     "OPENAI_API_KEY",
     "OPENAI_API_KEYS"
    ],
    "symbol": "OPENAI_API_KEYS",
    "line": 326,
+   "defaults": [
+    ""
+   ],
    "secret": true,
+   "separator": ";",
    "ambiguous": true
   },
   "openai.enable": {
@@ -3539,6 +3573,9 @@
    ],
    "symbol": "EMBEDDING_AZURE_OPENAI_API_KEY",
    "line": 1140,
+   "defaults": [
+    ""
+   ],
    "secret": true,
    "ambiguous": true
   },
@@ -3550,6 +3587,9 @@
    ],
    "symbol": "EMBEDDING_AZURE_OPENAI_API_VERSION",
    "line": 1141,
+   "defaults": [
+    ""
+   ],
    "ambiguous": true
   },
   "rag.azure_openai.base_url": {
@@ -3560,6 +3600,9 @@
    ],
    "symbol": "EMBEDDING_AZURE_OPENAI_BASE_URL",
    "line": 1137,
+   "defaults": [
+    ""
+   ],
    "ambiguous": true
   },
   "rag.bypass_embedding_and_retrieval": {
@@ -3578,8 +3621,7 @@
    ],
    "symbol": "CHUNK_MIN_SIZE_TARGET",
    "line": 1113,
-   "default": "0",
-   "unit": "SIZE"
+   "default": "0"
   },
   "rag.chunk_overlap": {
    "type": "int",
@@ -3597,8 +3639,7 @@
    ],
    "symbol": "CHUNK_SIZE",
    "line": 1111,
-   "default": "1024",
-   "unit": "SIZE"
+   "default": "1024"
   },
   "rag.content_extraction.supported_media_mime_types": {
    "type": "list",
@@ -3736,16 +3777,15 @@
    "symbol": "DOCLING_API_TIMEOUT",
    "line": 923,
    "default": "300",
-   "unit": "TIMEOUT"
+   "unit_hint": "TIMEOUT"
   },
   "rag.docling_params": {
-   "type": "object",
+   "type": "json",
    "env": [
     "DOCLING_PARAMS"
    ],
    "symbol": "DOCLING_PARAMS",
-   "line": 931,
-   "default": ""
+   "line": 931
   },
   "rag.docling_server_url": {
    "type": "str",
@@ -3793,7 +3833,9 @@
    ],
    "symbol": "EMBEDDING_BATCH_SIZE",
    "line": 1057,
-   "unit": "SIZE",
+   "defaults": [
+    "1"
+   ],
    "ambiguous": true
   },
   "rag.embedding_concurrent_requests": {
@@ -3804,6 +3846,9 @@
    ],
    "symbol": "EMBEDDING_CONCURRENT_REQUESTS",
    "line": 1065,
+   "defaults": [
+    "0"
+   ],
    "ambiguous": true
   },
   "rag.embedding_content_prefix": {
@@ -3824,6 +3869,9 @@
    ],
    "symbol": "EMBEDDING_ENGINE",
    "line": 1034,
+   "defaults": [
+    ""
+   ],
    "ambiguous": true
   },
   "rag.embedding_model": {
@@ -3834,6 +3882,9 @@
    ],
    "symbol": "EMBEDDING_MODEL",
    "line": 1040,
+   "defaults": [
+    "sentence-transformers/all-MiniLM-L6-v2"
+   ],
    "ambiguous": true
   },
   "rag.embedding_query_prefix": {
@@ -3863,6 +3914,9 @@
    ],
    "symbol": "ENABLE_HYBRID_SEARCH",
    "line": 969,
+   "defaults": [
+    ""
+   ],
    "ambiguous": true
   },
   "rag.enable_hybrid_search_enriched_texts": {
@@ -3873,6 +3927,9 @@
    ],
    "symbol": "ENABLE_HYBRID_SEARCH_ENRICHED_TEXTS",
    "line": 971,
+   "defaults": [
+    "False"
+   ],
    "ambiguous": true
   },
   "rag.enable_markdown_header_text_splitter": {
@@ -3895,13 +3952,12 @@
    "secret": true
   },
   "rag.external_document_loader_headers": {
-   "type": "object",
+   "type": "json",
    "env": [
     "EXTERNAL_DOCUMENT_LOADER_HEADERS"
    ],
    "symbol": "EXTERNAL_DOCUMENT_LOADER_HEADERS",
-   "line": 913,
-   "default": ""
+   "line": 913
   },
   "rag.external_document_loader_url": {
    "type": "str",
@@ -3920,6 +3976,9 @@
    ],
    "symbol": "EXTERNAL_RERANKER_API_KEY",
    "line": 1096,
+   "defaults": [
+    ""
+   ],
    "secret": true,
    "ambiguous": true
   },
@@ -3931,7 +3990,10 @@
    ],
    "symbol": "EXTERNAL_RERANKER_TIMEOUT",
    "line": 1098,
-   "unit": "TIMEOUT",
+   "defaults": [
+    ""
+   ],
+   "unit_hint": "TIMEOUT",
    "ambiguous": true
   },
   "rag.external_reranker_url": {
@@ -3942,6 +4004,9 @@
    ],
    "symbol": "EXTERNAL_RERANKER_URL",
    "line": 1094,
+   "defaults": [
+    ""
+   ],
    "ambiguous": true
   },
   "rag.file.allowed_extensions": {
@@ -3952,11 +4017,14 @@
    ],
    "symbol": "ALLOWED_FILE_EXTENSIONS",
    "line": 1028,
+   "defaults": [
+    ""
+   ],
    "separator": ",",
    "ambiguous": true
   },
   "rag.file.max_count": {
-   "type": "unknown",
+   "type": "int",
    "env": [
     "FILE_MAX_COUNT",
     "RAG_FILE_MAX_COUNT"
@@ -3966,14 +4034,13 @@
    "ambiguous": true
   },
   "rag.file.max_size": {
-   "type": "unknown",
+   "type": "int",
    "env": [
     "FILE_MAX_SIZE",
     "RAG_FILE_MAX_SIZE"
    ],
    "symbol": "FILE_MAX_SIZE",
    "line": 1010,
-   "unit": "SIZE",
    "ambiguous": true
   },
   "rag.full_context": {
@@ -3984,6 +4051,9 @@
    ],
    "symbol": "RETRIEVAL_FULL_CONTEXT",
    "line": 978,
+   "defaults": [
+    "False"
+   ],
    "ambiguous": true
   },
   "rag.full_context_char_threshold": {
@@ -3997,6 +4067,9 @@
    ],
    "symbol": "FULL_TEXT_THRESHOLD",
    "line": 979,
+   "defaults": [
+    "50000"
+   ],
    "ambiguous": true
   },
   "rag.full_text_threshold_type": {
@@ -4007,6 +4080,9 @@
    ],
    "symbol": "FULL_TEXT_THRESHOLD_TYPE",
    "line": 994,
+   "defaults": [
+    ""
+   ],
    "ambiguous": true
   },
   "rag.hybrid_bm25_weight": {
@@ -4017,6 +4093,9 @@
    ],
    "symbol": "HYBRID_SEARCH_BM25_WEIGHT",
    "line": 967,
+   "defaults": [
+    "0.5"
+   ],
    "ambiguous": true
   },
   "rag.mineru_api_key": {
@@ -4046,7 +4125,7 @@
    "symbol": "MINERU_API_TIMEOUT",
    "line": 887,
    "default": "300",
-   "unit": "TIMEOUT"
+   "unit_hint": "TIMEOUT"
   },
   "rag.mineru_api_url": {
    "type": "str",
@@ -4068,13 +4147,12 @@
    "separator": ","
   },
   "rag.mineru_params": {
-   "type": "object",
+   "type": "json",
    "env": [
     "MINERU_PARAMS"
    ],
    "symbol": "MINERU_PARAMS",
-   "line": 897,
-   "default": ""
+   "line": 897
   },
   "rag.mistral_ocr_api_base_url": {
    "type": "str",
@@ -4096,13 +4174,12 @@
    "secret": true
   },
   "rag.mistral_ocr_params": {
-   "type": "object",
+   "type": "json",
    "env": [
     "MISTRAL_OCR_PARAMS"
    ],
    "symbol": "MISTRAL_OCR_PARAMS",
-   "line": 953,
-   "default": ""
+   "line": 953
   },
   "rag.mistral_ocr_use_base64": {
    "type": "bool",
@@ -4121,6 +4198,9 @@
    ],
    "symbol": "EMBEDDING_OLLAMA_API_KEY",
    "line": 1147,
+   "defaults": [
+    ""
+   ],
    "secret": true,
    "ambiguous": true
   },
@@ -4134,13 +4214,16 @@
    ],
    "symbol": "EMBEDDING_OLLAMA_BASE_URL",
    "line": 1145,
+   "defaults": [
+    "",
+    "http://localhost:11434/api"
+   ],
    "ambiguous": true
   },
   "rag.openai.api_base_url": {
    "type": "str",
    "env": [
     "EMBEDDING_OPENAI_API_BASE_URL",
-    "OPENAI_API_BASE_URL",
     "RAG_OPENAI_API_BASE_URL"
    ],
    "symbol": "EMBEDDING_OPENAI_API_BASE_URL",
@@ -4150,7 +4233,6 @@
   "rag.openai.api_key": {
    "type": "str",
    "env": [
-    "CUSTOM_NAME",
     "EMBEDDING_OPENAI_API_KEY",
     "OPENAI_API_BASE_URL",
     "OPENAI_API_BASE_URLS",
@@ -4160,6 +4242,9 @@
    ],
    "symbol": "EMBEDDING_OPENAI_API_KEY",
    "line": 1135,
+   "defaults": [
+    ""
+   ],
    "secret": true,
    "ambiguous": true
   },
@@ -4208,6 +4293,9 @@
    ],
    "symbol": "RETRIEVAL_RELEVANCE_THRESHOLD",
    "line": 964,
+   "defaults": [
+    "0.0"
+   ],
    "ambiguous": true
   },
   "rag.reranking_batch_size": {
@@ -4218,7 +4306,9 @@
    ],
    "symbol": "RERANKING_BATCH_SIZE",
    "line": 1092,
-   "unit": "SIZE",
+   "defaults": [
+    "32"
+   ],
    "ambiguous": true
   },
   "rag.reranking_engine": {
@@ -4229,6 +4319,9 @@
    ],
    "symbol": "RERANKING_ENGINE",
    "line": 1075,
+   "defaults": [
+    ""
+   ],
    "ambiguous": true
   },
   "rag.reranking_model": {
@@ -4239,6 +4332,9 @@
    ],
    "symbol": "RERANKING_MODEL",
    "line": 1077,
+   "defaults": [
+    ""
+   ],
    "ambiguous": true
   },
   "rag.template": {
@@ -4259,6 +4355,9 @@
    ],
    "symbol": "TEXT_SPLITTER",
    "line": 1101,
+   "defaults": [
+    ""
+   ],
    "ambiguous": true
   },
   "rag.tika_server_url": {
@@ -4296,6 +4395,9 @@
    ],
    "symbol": "TOKENIZER_MODEL",
    "line": 1045,
+   "defaults": [
+    ""
+   ],
    "ambiguous": true
   },
   "rag.top_k": {
@@ -4306,6 +4408,9 @@
    ],
    "symbol": "RETRIEVAL_TOP_K",
    "line": 962,
+   "defaults": [
+    "10"
+   ],
    "ambiguous": true
   },
   "rag.top_k_reranker": {
@@ -4316,6 +4421,9 @@
    ],
    "symbol": "RERANKING_TOP_K",
    "line": 963,
+   "defaults": [
+    "10"
+   ],
    "ambiguous": true
   },
   "rag.youtube_loader_language": {
@@ -4381,40 +4489,36 @@
    "default": "False"
   },
   "subagents.max_async": {
-   "type": "unknown",
+   "type": "int",
    "env": [
     "SUBAGENTS_MAX_ASYNC"
    ],
    "symbol": "SUBAGENTS_MAX_ASYNC",
-   "line": 2207,
-   "default": ""
+   "line": 2207
   },
   "subagents.max_concurrent": {
-   "type": "unknown",
+   "type": "int",
    "env": [
     "SUBAGENTS_MAX_CONCURRENT"
    ],
    "symbol": "SUBAGENTS_MAX_CONCURRENT",
-   "line": 2205,
-   "default": ""
+   "line": 2205
   },
   "subagents.max_iterations": {
-   "type": "unknown",
+   "type": "int",
    "env": [
     "SUBAGENTS_MAX_ITERATIONS"
    ],
    "symbol": "SUBAGENTS_MAX_ITERATIONS",
-   "line": 2209,
-   "default": ""
+   "line": 2209
   },
   "subagents.max_output": {
-   "type": "unknown",
+   "type": "int",
    "env": [
     "SUBAGENTS_MAX_OUTPUT"
    ],
    "symbol": "SUBAGENTS_MAX_OUTPUT",
-   "line": 2211,
-   "default": ""
+   "line": 2211
   },
   "subagents.model_ids": {
    "type": "list",
@@ -4474,6 +4578,9 @@
    ],
    "symbol": "SYSTEM_MODEL",
    "line": 2357,
+   "defaults": [
+    ""
+   ],
    "ambiguous": true
   },
   "system_model.external": {
@@ -4484,6 +4591,9 @@
    ],
    "symbol": "SYSTEM_MODEL_EXTERNAL",
    "line": 2359,
+   "defaults": [
+    ""
+   ],
    "ambiguous": true
   },
   "system_model.follow_up.enable": {
@@ -4525,6 +4635,9 @@
    ],
    "symbol": "SYSTEM_MODEL_PARAMS",
    "line": 2367,
+   "defaults": [
+    "{}"
+   ],
    "ambiguous": true
   },
   "system_model.query.model": {
@@ -4697,8 +4810,7 @@
     "WEBUI_BANNERS"
    ],
    "symbol": "WEBUI_BANNERS",
-   "line": 2345,
-   "default": "[]"
+   "line": 2345
   },
   "ui.default_group_id": {
    "type": "str",
@@ -4795,6 +4907,9 @@
    ],
    "symbol": "ENABLE_SIGNUP",
    "line": 1725,
+   "defaults": [
+    "True"
+   ],
    "ambiguous": true
   },
   "ui.enable_user_webhooks": {
@@ -4955,6 +5070,10 @@
    ],
    "symbol": "USER_PERMISSIONS",
    "line": 2145,
+   "defaults": [
+    "False",
+    "True"
+   ],
    "ambiguous": true
   },
   "users.enable_status": {
@@ -5051,7 +5170,7 @@
    "symbol": "FIRECRAWL_TIMEOUT",
    "line": 1359,
    "default": "",
-   "unit": "TIMEOUT"
+   "unit_hint": "TIMEOUT"
   },
   "web.loader.playwright_timeout": {
    "type": "int",
@@ -5061,7 +5180,7 @@
    "symbol": "PLAYWRIGHT_TIMEOUT",
    "line": 1353,
    "default": "10000",
-   "unit": "TIMEOUT"
+   "unit_hint": "TIMEOUT"
   },
   "web.loader.playwright_ws_url": {
    "type": "str",
@@ -5089,7 +5208,7 @@
    "symbol": "WEB_LOADER_TIMEOUT",
    "line": 1245,
    "default": "",
-   "unit": "TIMEOUT"
+   "unit_hint": "TIMEOUT"
   },
   "web.search.azure_ai_search_api_key": {
    "type": "str",
@@ -5344,13 +5463,12 @@
    "secret": true
   },
   "web.search.linkup_search_params": {
-   "type": "object",
+   "type": "json",
    "env": [
     "LINKUP_SEARCH_PARAMS"
    ],
    "symbol": "LINKUP_SEARCH_PARAMS",
-   "line": 1385,
-   "default": ""
+   "line": 1385
   },
   "web.search.microsoft_web_iq_api_base_url": {
    "type": "str",
@@ -5717,6 +5835,9 @@
    ],
    "symbol": "YOUCOM_API_KEY",
    "line": 1375,
+   "defaults": [
+    ""
+   ],
    "secret": true,
    "ambiguous": true
   },

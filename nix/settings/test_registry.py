@@ -32,19 +32,23 @@ with tempfile.TemporaryDirectory() as d:
     reg = json.loads(done.stdout)
     s = reg["settings"]
     check("keys", sorted(s), sorted(["ui.name", "auth.signup", "net.timeout", "file.max_size", "tool_server.connections",
-                                      "openai.api_key", "ui.prompt_suggestions", "user.permissions"]))
+                                      "openai.api_key", "ui.prompt_suggestions", "user.permissions",
+                                      "openai.keys"]))
     check("constant key resolves through env.py", s["ui.name"]["env"], ["WEBUI_NAME"])
     check("bool", s["auth.signup"]["type"], "bool")
     check("default", s["auth.signup"]["default"], "True")
     check("int", s["net.timeout"]["type"], "int")
     check("conversion flagged", s["file.max_size"].get("conversion"), True)
-    check("unit hints", (s["net.timeout"].get("unit"), s["file.max_size"].get("unit")), ("TIMEOUT", "MB"))
+    check("unit hints", (s["net.timeout"].get("unit_hint"), s["file.max_size"].get("unit_hint")), ("TIMEOUT", "MB"))
     check("env names listed", "AIOHTTP_CLIENT_TIMEOUT" in reg["env_names"], True)
     check("try branch traced", (s["tool_server.connections"]["env"], s["tool_server.connections"]["type"]),
           (["TOOL_SERVER_CONNECTIONS"], "json"))
     check("alias is ambiguous and secret", (s["openai.api_key"].get("ambiguous"), s["openai.api_key"].get("secret")),
           (True, True))
     check("gap listed", reg["gaps"], ["ui.prompt_suggestions"])
+    check("comprehension variable is not traced", (s["openai.keys"]["env"], s["openai.keys"].get("separator")),
+          (["KEYS"], ";"))
+    check("alias defaults kept", s["openai.api_key"].get("defaults"), [""])
     check("nested permission expanded", reg["nested"]["user.permissions.chat.delete"]["env"],
           ["USER_PERMISSIONS_CHAT_DELETE"])
     baseline = Path(d) / "baseline.json"
@@ -65,6 +69,8 @@ with tempfile.TemporaryDirectory() as d:
         "conversion": (config.replace("TIMEOUT = int(os.getenv('AIOHTTP_CLIENT_TIMEOUT', '300'))",
                                       "TIMEOUT = int(os.getenv('AIOHTTP_CLIENT_TIMEOUT', '300')) * 60"),
                        "changed settings net.timeout conversion: None -> True"),
+        "alias default": (config.replace("os.getenv('OPENAI_KEY_ALIAS', '')", "os.getenv('OPENAI_KEY_ALIAS', 'sk')"),
+                          "changed settings openai.api_key defaults: [''] -> ['sk']"),
         "startup env name": (config + "\nSTARTUP = os.getenv('NEW_STARTUP_FLAG', '')\n", "added env NEW_STARTUP_FLAG"),
     }
     for name, (text, want) in seeded.items():
