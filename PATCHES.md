@@ -13,6 +13,7 @@
 | Path | Purpose | Offered upstream |
 |---|---|---|
 | `extensions/maps` | MCP server with an MCP App: place search, routes and a saved itinerary on an OpenStreetMap map in the chat | owner's call, not offered |
-| `PATCHES.md` | this list | no |
+| `flake.nix`, `flake.lock`, `nix/` | the Nix package (backend and frontend from this tree, offline assets pinned), `open-webui-maps`, and checks: offline launch, unfree opt-in by name, extension-free base package, upstream delta against `nix/upstream.nix` | owner's call, not offered |
+| `PATCHES.md` | this list; `nix/checks.nix` `upstream-delta` fails when a changed upstream file is not named here | no |
 
-Extensions are standalone services registered as tool servers; they import nothing from `open_webui`.
+Extensions are standalone services registered as tool servers; they import nothing from `open_webui`, and the base package contains none of them. Upstream branding and the licence files are kept; the package installs `LICENSE`, `LICENSE_NOTICE` and `LICENSE_HISTORY` under `share/doc/open-webui`.
