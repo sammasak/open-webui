@@ -28,9 +28,13 @@ class Limiter:
 
     async def __aenter__(self):
         await self.lock.acquire()
-        wait = self.last + self.interval - self.clock()
-        if wait > 0:
-            await self.sleep(wait)
+        try:
+            wait = self.last + self.interval - self.clock()
+            if wait > 0:
+                await self.sleep(wait)
+        except BaseException:
+            self.lock.release()
+            raise
 
     async def __aexit__(self, *exc):
         self.last = self.clock()
@@ -38,7 +42,8 @@ class Limiter:
 
 
 class Store:
-    def __init__(self, path: str):
+    def __init__(self, path: str, ttl: float = 30 * 86400):
+        self.ttl = ttl
         self.db = sqlite3.connect(path)
         self.db.executescript(
             "CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, body TEXT NOT NULL, at REAL NOT NULL);"
@@ -46,7 +51,9 @@ class Store:
         )
 
     def cached(self, key: str):
-        row = self.db.execute("SELECT body FROM cache WHERE key = ?", (key,)).fetchone()
+        row = self.db.execute(
+            "SELECT body FROM cache WHERE key = ? AND at > ?", (key, time.time() - self.ttl)
+        ).fetchone()
         return None if row is None else json.loads(row[0])
 
     def cache(self, key: str, value) -> None:
@@ -86,7 +93,12 @@ class Osm:
             raise ValueError(f"egress to {host} is not allowed")
         async with self.limits[host]:
             response = await self.http.get(url, params=params)
-        response.raise_for_status()
+        if response.status_code >= 400:
+            try:
+                code = response.json().get("code", "")
+            except ValueError:
+                code = ""
+            raise ValueError(f"{host} answered {response.status_code} {code}".strip())
         body = response.json()
         self.store.cache(key, body)
         return body
