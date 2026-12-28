@@ -46,12 +46,17 @@ in
     expect = "error";
   };
   incompatible-switches = {
-    modules = with' {
-      services.open-webui.declarative.settings = {
-        calendar.enable = false;
-        calendar.caldav.enable = true;
-      };
-    };
+    modules = [
+      {
+        services.open-webui.declarative = {
+          enable = true;
+          settings = {
+            calendar.enable = false;
+            calendar.caldav.enable = true;
+          };
+        };
+      }
+    ];
     expect = "calendar.caldav.enable is on while calendar.enable is off";
   };
   inline-secret = {
@@ -65,10 +70,14 @@ in
     expect = "environment holds secret variables: DEEPGRAM_API_KEY";
   };
   secret-in-store = {
-    modules = with' {
-      services.open-webui.declarative.secretFiles.audio.stt.deepgram.api_key =
-        "${builtins.storeDir}/synthetic";
-    };
+    modules = [
+      {
+        services.open-webui.declarative = {
+          enable = true;
+          secretFiles.audio.stt.deepgram.api_key = "${builtins.storeDir}/synthetic";
+        };
+      }
+    ];
     expect = "point into the Nix store: audio.stt.deepgram.api_key";
   };
   secret-path-literal = {
