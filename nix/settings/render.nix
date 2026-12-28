@@ -47,12 +47,22 @@ let
   eligible = lib.filterAttrs (_: mapped) entries;
   secret = lib.filterAttrs (_: e: e.secret or false) eligible;
   fileable = lib.filterAttrs (_: e: e.secret or false || e.type == "json") eligible;
+  normal =
+    n: lib.toLower (lib.concatStrings (lib.filter lib.isString (builtins.split "[^A-Za-z0-9]" n)));
   credentialName =
     n:
-    builtins.match ".*(key|keys|token|tokens|secret|password|passwd|authorization|bearer|credentials?|cookie)" (
-      lib.toLower (lib.concatStrings (lib.filter lib.isString (builtins.split "[^A-Za-z0-9]" n)))
+    builtins.match ".*(key|keys|token|tokens|secret|password|passwd|auth|authorization|authentication|bearer|credentials?|cookie|session)" (
+      normal n
     ) != null;
-  userinfo = s: builtins.match ".*://[^/@]+:[^/@]+@.*" s != null;
+  empty = v: v == "" || v == null || v == [ ] || v == { };
+  carries =
+    s:
+    builtins.match ".*://[^/?#]*@.*" s != null
+    || builtins.match "[[:space:]]*(bearer|basic|token)[[:space:]].*" (lib.toLower s) != null
+    ||
+      builtins.match ".*[?&][^=&]*(key|token|secret|password|passwd|auth|sig|signature|credential)[^=&]*=[^&]+.*" (
+        lib.toLower s
+      ) != null;
   parsed =
     s:
     if builtins.match "[[:space:]]*[[{].*" s != null then
@@ -68,7 +78,7 @@ let
       lib.concatLists (
         lib.mapAttrsToList (
           n: x:
-          if credentialName n && lib.isString x && x != "" then
+          if (credentialName n || normal n == "headers") && !(empty x) then
             [ "${prefix}.${n}" ]
           else
             leaks "${prefix}.${n}" x
@@ -76,10 +86,21 @@ let
       )
     else if lib.isList v then
       lib.concatLists (lib.imap0 (i: leaks "${prefix}[${toString i}]") v)
-    else if lib.isString v && parsed v != null then
-      leaks prefix (parsed v)
-    else if lib.isString v && userinfo v then
+    else if lib.isString v && carries v then
       [ prefix ]
+    else
+      [ ];
+  scan =
+    k: v:
+    if entries.${k}.type == "json" then
+      leaks k (if lib.isString v && parsed v != null then parsed v else v)
+    else if
+      lib.elem entries.${k}.type [
+        "str"
+        "list"
+      ]
+    then
+      leaks k v
     else
       [ ];
   plain = lib.filterAttrs (_: e: !(e.secret or false)) eligible;
@@ -150,18 +171,7 @@ in
       ) set;
       credentials = lib.mapAttrsToList (key: p: "${envOf key}:${p}") files;
       managed = lib.unique (map owner (lib.attrNames set ++ lib.attrNames files));
-      inline =
-        lib.attrNames (pick secret settings)
-        ++ lib.concatLists (
-          lib.mapAttrsToList (
-            k: v:
-            lib.optionals (lib.elem entries.${k}.type [
-              "json"
-              "str"
-              "list"
-            ]) (leaks k v)
-          ) set
-        );
+      inline = lib.attrNames (pick secret settings) ++ lib.concatLists (lib.mapAttrsToList scan set);
       twice = lib.attrNames (lib.intersectAttrs set files);
       stored = lib.attrNames (lib.filterAttrs (_: p: lib.hasPrefix builtins.storeDir p) files);
       incompatible = lib.concatLists (

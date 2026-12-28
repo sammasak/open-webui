@@ -112,6 +112,99 @@ in
     ];
     expect = "holds secrets inline: web.search.searxng_query_url";
   };
+  template-string = {
+    modules = [
+      {
+        services.open-webui.declarative = {
+          enable = true;
+          settings = {
+            code_interpreter.prompt_template = "{{CODE}} runs in a sandbox";
+          };
+        };
+      }
+    ];
+    expect = "ok";
+  };
+  header-any-name = {
+    modules = [
+      {
+        services.open-webui.declarative = {
+          enable = true;
+          settings = {
+            tool_server.connections = [
+              {
+                url = "http://127.0.0.1:8099/mcp";
+                headers.X-Auth = "synthetic";
+              }
+            ];
+          };
+        };
+      }
+    ];
+    expect = "holds secrets inline: tool_server.connections[0].headers";
+  };
+  bearer-neutral-name = {
+    modules = [
+      {
+        services.open-webui.declarative = {
+          enable = true;
+          settings = {
+            tool_server.connections = [
+              {
+                url = "http://127.0.0.1:8099/mcp";
+                extra = "Bearer synthetic";
+              }
+            ];
+          };
+        };
+      }
+    ];
+    expect = "holds secrets inline: tool_server.connections[0].extra";
+  };
+  token-only-url = {
+    modules = [
+      {
+        services.open-webui.declarative = {
+          enable = true;
+          settings = {
+            web.search.searxng_query_url = "https://synthetic@127.0.0.1:8888/search?q=<query>";
+          };
+        };
+      }
+    ];
+    expect = "holds secrets inline: web.search.searxng_query_url";
+  };
+  query-api-key = {
+    modules = [
+      {
+        services.open-webui.declarative = {
+          enable = true;
+          settings = {
+            web.search.searxng_query_url = "https://127.0.0.1:8888/search?api_key=synthetic&q=<query>";
+          };
+        };
+      }
+    ];
+    expect = "holds secrets inline: web.search.searxng_query_url";
+  };
+  credential-list-value = {
+    modules = [
+      {
+        services.open-webui.declarative = {
+          enable = true;
+          settings = {
+            tool_server.connections = [
+              {
+                url = "http://127.0.0.1:8099/mcp";
+                tokens = [ "synthetic" ];
+              }
+            ];
+          };
+        };
+      }
+    ];
+    expect = "holds secrets inline: tool_server.connections[0].tokens";
+  };
   json-from-file = {
     modules = [
       {
