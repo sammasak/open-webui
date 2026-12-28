@@ -15,7 +15,7 @@
 |---|---|---|
 | `extensions/maps` | MCP server with an MCP App: place search, routes and a saved itinerary on an OpenStreetMap map in the chat | owner's call, not offered |
 | `flake.nix`, `flake.lock`, `nix/` | the Nix package (backend and frontend from this tree, offline assets pinned), `open-webui-maps`, and checks: offline launch, unfree opt-in by name, extension-free base package, upstream delta against `nix/upstream.nix` | owner's call, not offered |
-| `nix/settings` | settings registry (N1): an AST read of `config.py` and `env.py` that lists every `DEFAULT_CONFIG` key with type, env names, default, secret, alias and unit-conversion flags, nested permission leaves, and the gaps; `v<version>.json` is the reviewed baseline and the `settings-registry` check fails on drift | owner's call, not offered |
+| `nix/settings` | settings registry (N1): an AST read of `config.py` and `env.py` that lists every `DEFAULT_CONFIG` key with type, env names, default (the environment string), secret (string-like values with a credential name), alias, unit-conversion and unit-name hints, list separators, nested permission leaves, every literal environment name, and the gaps; `v<version>.json` is the reviewed baseline and the `settings-registry` check fails on drift | owner's call, not offered |
 | `nix/declarative` | `services.open-webui.declarative` (N2): typed options generated from the registry for every key with one environment variable and an unambiguous type, secrets only as runtime files loaded with `LoadCredential`, the managed key list for the patch above, an example, fixtures and a VM test | owner's call, not offered |
 | `PATCHES.md` | this list; `nix/checks.nix` `upstream-delta` fails when a changed upstream file is not named here | no |
 
