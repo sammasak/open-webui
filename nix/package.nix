@@ -3,7 +3,7 @@
   buildNpmPackage,
   python3Packages,
   fetchurl,
-  src ? import ./source.nix { inherit lib; },
+  src,
 }:
 let
   pname = "open-webui";

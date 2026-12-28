@@ -8,7 +8,9 @@
     let
       system = "x86_64-linux";
       overlay = final: _: {
-        open-webui = final.callPackage ./nix/package.nix { };
+        open-webui = final.callPackage ./nix/package.nix {
+          src = import ./nix/source.nix { inherit (final) lib; };
+        };
         open-webui-maps = final.callPackage ./nix/maps.nix { };
       };
       pkgs = import nixpkgs {
