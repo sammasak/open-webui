@@ -21,7 +21,9 @@ let
   '';
   models = cfg.declarative.models;
   python = pkgs.python3.withPackages (ps: [ (ps.toPythonModule cfg.package) ]);
-  option = type: default: description: lib.mkOption { inherit type default description; };
+  option =
+    type: default: description:
+    lib.mkOption { inherit type default description; };
   preset = lib.types.submodule {
     options = {
       name = lib.mkOption {
@@ -29,12 +31,16 @@ let
         description = "display name; changing it renames the record in place";
       };
       base_model_id = option (lib.types.nullOr lib.types.str) null "model the preset wraps";
-      params = option (pkgs.formats.json { }).type { } "inference parameters, as the workspace editor stores them";
+      params =
+        option (pkgs.formats.json { }).type { }
+          "inference parameters, as the workspace editor stores them";
       meta = option (pkgs.formats.json { }).type { } "non-secret metadata such as description and tags";
       access_grants = option (lib.types.listOf (lib.types.attrsOf lib.types.str)) [
       ] "grants with principal_type, principal_id and permission";
       is_active = option lib.types.bool true "whether users can select the preset";
-      adopt = option lib.types.bool false "take over an existing record with this ID that this configuration did not create";
+      adopt =
+        option lib.types.bool false
+          "take over an existing record with this ID that this configuration did not create";
     };
   };
 in

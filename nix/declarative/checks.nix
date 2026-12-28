@@ -106,7 +106,9 @@ assert lib.assertMsg (
       adopt = false;
     };
   }
-  && lib.hasSuffix " -m open_webui.utils.managed_models apply" (toString presets.serviceConfig.ExecStartPre)
+  && lib.hasSuffix " -m open_webui.utils.managed_models apply" (
+    toString presets.serviceConfig.ExecStartPre
+  )
   && !(unit.environment ? OPEN_WEBUI_MANAGED_MODELS)
   && !(lib.hasInfix "managed_models" (toString (unit.serviceConfig.ExecStartPre or "")))
 ) "model presets: ${builtins.toJSON presets.environment.OPEN_WEBUI_MANAGED_MODELS or null}";
