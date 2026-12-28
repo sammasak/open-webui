@@ -133,7 +133,7 @@ def entry(src: Source, value: ast.AST, symbol: str | None) -> dict[str, object]:
     literal = [d for d in defaults if d is not None]
     if len(envs) == 1 and len(literal) == 1:
         out["default"] = literal[0]
-    names = [*envs, *([symbol] if symbol else [])]
+    names = [*sorted(envs), *([symbol] if symbol else [])]
     if out["type"] not in PLAIN and any(SECRET.search(n) and not NOT_SECRET.search(n) for n in names):
         out["secret"] = True
     unit = next((ms[-1].group(1).upper() for n in names if (ms := list(UNIT.finditer(n)))), None)

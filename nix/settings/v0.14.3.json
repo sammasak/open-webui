@@ -1630,7 +1630,7 @@
    ],
    "symbol": "SESSION_MAX_AGE",
    "line": 2739,
-   "unit": "AGE",
+   "unit": "EXPIRES_IN",
    "ambiguous": true
   },
   "automations.auth_token_expires_in": {
