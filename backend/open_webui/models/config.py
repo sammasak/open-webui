@@ -211,6 +211,8 @@ class Config(Base):
         """Upsert multiple config key-value pairs. Raises on failure."""
         persistent_updates = {}
         for key, value in updates.items():
+            if key in Config.MANAGED:
+                continue
             value = _json_value(value)
             if Config.persistent_enabled_for(key):
                 persistent_updates[key] = value

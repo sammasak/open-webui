@@ -7,7 +7,7 @@
 | Commit | Files | Lines | Purpose | Offered upstream |
 |---|---|---|---|---|
 | native function calling keeps folder files, model knowledge and forced web search | `backend/open_webui/utils/middleware.py` (3 lines) | 3 | when a model has builtin tools off, the three RAG paths that upstream gates on `function_calling == 'legacy'` also run under native function calling, as `not use_builtin_tools` | owner's call, not offered |
-| managed config keys skip the database | `backend/open_webui/models/config.py` (13 lines) | 13 | `Config.persistent_enabled_for` returns false for keys listed in the JSON file named by `OPEN_WEBUI_MANAGED_CONFIG`, so those keys read their environment value on every start and on existing state, while unmanaged keys keep the database; `get_all` applies the same rule the oauth keys already used | owner's call, not offered |
+| managed config keys skip the database | `backend/open_webui/models/config.py` (15 lines) | 15 | `Config.persistent_enabled_for` returns false for keys listed in the JSON file named by `OPEN_WEBUI_MANAGED_CONFIG`, so those keys read their environment value on every start and on existing state, while unmanaged keys keep the database; `get_all` applies the same rule the oauth keys already used; `Config.upsert` drops writes to managed keys, so an admin save cannot change them even until restart | owner's call, not offered |
 
 ## New files only
 

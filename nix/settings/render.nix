@@ -46,6 +46,28 @@ let
     && (e.type != "list" || e ? separator);
   eligible = lib.filterAttrs (_: mapped) entries;
   secret = lib.filterAttrs (_: e: e.secret or false) eligible;
+  fileable = lib.filterAttrs (_: e: e.secret or false || e.type == "json") eligible;
+  credentialName =
+    n:
+    builtins.match "(.*_)?(key|keys|token|secret|password|passwd|authorization|bearer|credentials?|cookie)" (
+      lib.toLower n
+    ) != null;
+  leaks =
+    prefix: v:
+    if lib.isAttrs v then
+      lib.concatLists (
+        lib.mapAttrsToList (
+          n: x:
+          if credentialName n && lib.isString x && x != "" then
+            [ "${prefix}.${n}" ]
+          else
+            leaks "${prefix}.${n}" x
+        ) v
+      )
+    else if lib.isList v then
+      lib.concatLists (lib.imap0 (i: leaks "${prefix}[${toString i}]") v)
+    else
+      [ ];
   plain = lib.filterAttrs (_: e: !(e.secret or false)) eligible;
   envOf = key: lib.head entries.${key}.env;
   path = lib.splitString ".";
@@ -95,15 +117,15 @@ in
       lib.mkOption {
         type = types.nullOr (types.strMatching "/.+");
         default = null;
-        description = "Runtime path of the file holding `${envOf key}`, loaded as a systemd credential; the value never enters the Nix store.";
+        description = "Runtime path of the file holding `${envOf key}`, loaded as a systemd credential; the value never enters the Nix store. A JSON setting whose value carries a credential is given whole this way.";
       }
-    ) secret;
+    ) fileable;
   };
   render =
     { settings, secretFiles }:
     let
       set = pick plain settings;
-      files = pick secret secretFiles;
+      files = pick fileable secretFiles;
       enabled = lib.filterAttrs (k: _: lib.hasSuffix ".enable" k) set;
       off = lib.filterAttrs (_: v: !v) enabled;
       on = lib.filterAttrs (_: v: v) enabled;
@@ -114,7 +136,12 @@ in
       ) set;
       credentials = lib.mapAttrsToList (key: p: "${envOf key}:${p}") files;
       managed = lib.unique (map owner (lib.attrNames set ++ lib.attrNames files));
-      inline = lib.attrNames (pick secret settings);
+      inline =
+        lib.attrNames (pick secret settings)
+        ++ lib.concatLists (
+          lib.mapAttrsToList (k: v: lib.optionals (entries.${k}.type == "json") (leaks k v)) set
+        );
+      twice = lib.attrNames (lib.intersectAttrs set files);
       stored = lib.attrNames (lib.filterAttrs (_: p: lib.hasPrefix builtins.storeDir p) files);
       incompatible = lib.concatLists (
         lib.mapAttrsToList (

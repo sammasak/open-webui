@@ -36,6 +36,10 @@ in
         message = "services.open-webui.declarative.settings holds secrets inline: ${toString out.inline}; use secretFiles";
       }
       {
+        assertion = out.twice == [ ];
+        message = "services.open-webui.declarative sets both settings and secretFiles for: ${toString out.twice}";
+      }
+      {
         assertion = out.stored == [ ];
         message = "services.open-webui.declarative.secretFiles point into the Nix store: ${toString out.stored}";
       }

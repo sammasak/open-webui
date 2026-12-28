@@ -65,6 +65,35 @@ in
     };
     expect = "holds secrets inline: audio.stt.deepgram.api_key";
   };
+  inline-secret-in-json = {
+    modules = with' {
+      services.open-webui.declarative.settings.tool_server.connections = [
+        {
+          url = "http://127.0.0.1:8099/mcp";
+          type = "mcp";
+          key = "synthetic-inline-bearer";
+        }
+      ];
+    };
+    expect = "holds secrets inline: tool_server.connections[0].key";
+  };
+  json-from-file = {
+    modules = [
+      {
+        services.open-webui.declarative = {
+          enable = true;
+          secretFiles.tool_server.connections = "/run/keys/tool-servers.json";
+        };
+      }
+    ];
+    expect = "ok";
+  };
+  setting-and-file = {
+    modules = with' {
+      services.open-webui.declarative.secretFiles.tool_server.connections = "/run/keys/tool-servers.json";
+    };
+    expect = "sets both settings and secretFiles for: tool_server.connections";
+  };
   secret-in-environment = {
     modules = with' { services.open-webui.environment.DEEPGRAM_API_KEY = "synthetic-inline"; };
     expect = "environment holds secret variables: DEEPGRAM_API_KEY";
