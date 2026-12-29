@@ -1,0 +1,55 @@
+{
+  "fixture": "reschedule-v1",
+  "synthetic": true,
+  "plan": {
+    "id": "p1",
+    "rev": 7,
+    "zone": "Europe/Madrid",
+    "places": [
+      {"id": "s", "label": "Square", "lat_e6": 39766000, "lon_e6": 2715000},
+      {"id": "g", "label": "Garden", "lat_e6": 39767000, "lon_e6": 2719000},
+      {"id": "h", "label": "Hill", "lat_e6": 39768000, "lon_e6": 2713000}
+    ],
+    "visits": [
+      {"id": "v0", "place": "g", "start": "2027-03-27T09:00:00Z", "end": "2027-03-27T10:00:00Z"},
+      {"id": "v1", "place": "s", "start": "2027-03-28T09:00:00Z", "end": "2027-03-28T10:00:00Z"},
+      {"id": "v2", "place": "s", "start": "2027-03-28T16:00:00Z", "end": "2027-03-28T17:00:00Z"},
+      {"id": "v3", "place": "h", "start": "2027-03-29T08:00:00Z", "end": "2027-03-29T09:00:00Z"}
+    ],
+    "mentions": [
+      {"id": "m1", "visit": "v1"},
+      {"id": "m2", "visit": "v2"}
+    ]
+  },
+  "day": "2027-03-28",
+  "privateHarnessOnly": {
+    "A": {"busy": [{"start": "2027-03-28T08:30:00Z", "end": "2027-03-28T09:45:00Z"}], "fresh": true},
+    "B": {"busy": [], "fresh": true}
+  },
+  "proposal": {
+    "v": 1,
+    "op": "reschedule",
+    "plan": "p1",
+    "base": 7,
+    "visit": "v1",
+    "start": "2027-03-28T12:00:00Z",
+    "end": "2027-03-28T13:00:00Z"
+  },
+  "expect": {
+    "dayVisitIds": ["v1", "v2"],
+    "pinsByPlaceForDay": {"s": ["v1", "v2"]},
+    "pinsByPlaceForTrip": {"g": ["v0"], "s": ["v1", "v2"], "h": ["v3"]},
+    "beforeLocalStartsForDay": ["11:00", "18:00"],
+    "afterLocalStartsForDay": ["14:00", "18:00"],
+    "conflictsBefore": {"A": ["v1"], "B": []},
+    "conflictsAfter": {"A": [], "B": []},
+    "unchangedVisits": ["v0", "v2", "v3"],
+    "linksBeforeApproval": 0,
+    "linksAfterApprovalAndRetry": 1,
+    "revalidationErrors": {
+      "baseChanged": "stale_revision",
+      "extraField": "unknown_field",
+      "invalidInterval": "invalid_interval"
+    }
+  }
+}

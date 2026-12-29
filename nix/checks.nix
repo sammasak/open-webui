@@ -74,6 +74,18 @@ assert lib.assertMsg (evaluates
     ${lib.getExe maps} --help > /dev/null
     touch $out
   '';
+  planner-core = pkgs.rustPlatform.buildRustPackage {
+    pname = "planner-core";
+    version = "0.1.0";
+    src = ../extensions/planning;
+    cargoLock.lockFile = ../extensions/planning/Cargo.lock;
+    cargoTestFlags = [
+      "--locked"
+      "-p"
+      "planner-core"
+    ];
+    installPhase = "touch $out";
+  };
   settings-registry =
     pkgs.runCommand "open-webui-settings-registry"
       {
