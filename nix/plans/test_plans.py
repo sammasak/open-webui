@@ -302,6 +302,9 @@ def test_native_note_writes_to_a_plan_are_refused(server):
     for who in ("editor", "admin", "owner"):
         status, out = server.call(who, "POST", f"/api/v1/notes/{id}/update", {"data": busy})
         assert (status, out["detail"]) == (403, "plan_note_read_only"), (who, out)
+        status, out = server.call(who, "POST", f"/api/v1/notes/{id}/pages/update",
+                                  {"op": "create", "page": {"title": "Injected"}})
+        assert (status, out["detail"]) == (403, "plan_note_read_only"), (who, out)
         status, out = server.call(who, "POST", f"/api/v1/notes/{id}/history/any/restore")
         assert status == 403, (who, out)
         status, out = server.call(who, "DELETE", f"/api/v1/notes/{id}/delete")
