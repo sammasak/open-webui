@@ -21,6 +21,7 @@ PREFIX = 'managed-models:'
 REFUSED = 'Managed by the deployment configuration and read-only here: {}. Nothing was changed.'
 RECONCILING: ContextVar[bool] = ContextVar('managed_models_reconciling', default=False)
 log = logging.getLogger(__name__)
+PROTECTED: list[tuple[object, str]] = []
 TAKEN = PREFIX + ' not created by this configuration, set adopt to take over; nothing was changed: {}'
 
 
@@ -34,7 +35,7 @@ class ManagedModelError(HTTPException):
         super().__init__(403, REFUSED.format(', '.join(sorted(ids))))
 
 
-def protect(owner, name: str, ids_of, skip: bool = False) -> None:
+def protect(owner, name: str, ids_of, ids: frozenset[str], skip: bool = False) -> None:
     """Refuse a data-layer write that names a declared preset unless the reconciler makes it.
 
     `skip` writes are dropped with a warning instead: grant and on/off writes made by list-time code such as router
@@ -44,7 +45,7 @@ def protect(owner, name: str, ids_of, skip: bool = False) -> None:
     signature = inspect.signature(original)
 
     async def wrapper(*args, **kwargs):
-        hit = set() if RECONCILING.get() else set(declared()) & ids_of(signature.bind(*args, **kwargs).arguments)
+        hit = set() if RECONCILING.get() else ids & ids_of(signature.bind(*args, **kwargs).arguments)
         if not hit:
             return await original(*args, **kwargs)
         if not skip:
@@ -52,7 +53,9 @@ def protect(owner, name: str, ids_of, skip: bool = False) -> None:
         log.warning('%s skipped for declared model presets: %s', name, ', '.join(sorted(hit)))
         return await Models.get_model_by_id(*hit) if name == 'toggle_model_by_id' else []
 
+    wrapper.__wrapped__ = original
     setattr(owner, name, wrapper)
+    PROTECTED.append((owner, name))
 
 
 def strings(*values) -> set[str]:
@@ -67,13 +70,14 @@ def install() -> None:
     if getattr(Models, 'managed_models_protected', False):
         return
     Models.managed_models_protected = True
-    protect(Models, '_write_model', lambda a: strings(a['form'].id))
-    protect(Models, '_delete_models', lambda a: strings(*a['ids']))
-    protect(Models, 'update_model_updated_at_by_id', lambda a: strings(a['id']))
-    protect(Models, 'toggle_model_by_id', lambda a: strings(a['id']), skip=True)
-    protect(ModelHistories, 'delete_history_entry', lambda a: strings(a['model_id']))
+    ids = frozenset(declared())
+    protect(Models, '_write_model', lambda a: strings(a['form'].id, getattr(a.get('current'), 'id', None)), ids)
+    protect(Models, '_delete_models', lambda a: strings(*a['ids']), ids)
+    protect(Models, 'update_model_updated_at_by_id', lambda a: strings(a['id']), ids)
+    protect(Models, 'toggle_model_by_id', lambda a: strings(a['id']), ids, skip=True)
+    protect(ModelHistories, 'delete_history_entry', lambda a: strings(a['model_id']), ids)
     for name in ('replace_access_grants', 'grant_access', 'revoke_access', 'revoke_all_access', 'set_access_control'):
-        protect(AccessGrants, name, model_grant, skip=True)
+        protect(AccessGrants, name, model_grant, ids, skip=True)
 
 
 def ids_in(items) -> set[str]:

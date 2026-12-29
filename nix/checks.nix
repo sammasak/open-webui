@@ -152,7 +152,7 @@ assert lib.assertMsg (evaluates
         }
         seed collision "if id in current and id not in ours and not spec[id].get('adopt')" "if False" collision \
           "assert 0 != 0" 1
-        seed router "if path.endswith('/configs/router_models'):" "if False:" router "AssertionError: (200, " 1
+        seed router "if path.endswith('/configs/router_models'):" "if False:" router "declared record changed" 1
         seed grants "await AccessGrants.set_access_grants('model', id, form.access_grants)" "pass" \
           "apply_twice or rename" "diff: ('anyone', '*', 'read') != ('group', 'synthetic-group', 'read')" 1
         seed layer "hit = set() if RECONCILING.get() else" "hit = set() if True else" \

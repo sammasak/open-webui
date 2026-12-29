@@ -320,17 +320,45 @@ def test_router_models_cannot_delete_a_declared_preset(server):
     server.ok("POST", "/api/v1/configs/router_models", {"ROUTER_MODELS": [router("synthetic-routed")]})
 
 
-def test_data_layer_refuses_declared_ids(server):
+WRAPPED = [
+    "Models._write_model",
+    "Models._delete_models",
+    "Models.update_model_updated_at_by_id",
+    "Models.toggle_model_by_id",
+    "ModelHistories.delete_history_entry",
+    "AccessGrants.replace_access_grants",
+    "AccessGrants.grant_access",
+    "AccessGrants.revoke_access",
+    "AccessGrants.revoke_all_access",
+    "AccessGrants.set_access_control",
+]
+
+
+def layer(server, unwrap=None):
     server.applied(CURRENT)
-    history = server.ok("GET", "/api/v1/models/model/history?id=synthetic-reviewer")
+    if len(server.ok("GET", "/api/v1/models/model/history?id=synthetic-planner")) < 2:
+        draft = {**CURRENT["synthetic-planner"], "name": "Synthetic Planner Draft"}
+        server.applied({**CURRENT, "synthetic-planner": draft})
+        server.applied(CURRENT)
+    DECLARED.write_text(json.dumps({**CURRENT, "synthetic-unborn": TAKEN}))
+    current = server.ok("GET", "/api/v1/models/model?id=synthetic-planner")["version_id"]
+    history = server.ok("GET", "/api/v1/models/model/history?id=synthetic-planner")
+    old = next(entry["id"] for entry in history if entry["id"] != current)
     before = server.rows()
-    out = server.direct("layer", "synthetic-reviewer", history[-1]["id"])
+    out = server.direct("layer", "synthetic-planner", old, "synthetic-unborn", *([unwrap] if unwrap else []))
+    assert out["wrapped"] == WRAPPED, out["wrapped"]
+    return before, out
+
+
+def test_data_layer_refuses_declared_ids(server):
+    before, out = layer(server)
     assert server.rows() == before, "declared record changed"
-    refused = "refused: " + refusal("synthetic-reviewer")["detail"]
+    assert "synthetic-unborn" not in server.models()
+    refused = "refused: " + refusal("synthetic-planner")["detail"]
     for name in ("update_model_by_id", "delete_model_by_id", "delete_history_entry"):
         assert out[name] == refused, (name, out)
     assert out["delete_all_models"].startswith("refused: ") and out["sync_models"].startswith("refused: "), out
-    assert not any(value.startswith("error") for value in out.values()), out
+    assert not any(v.startswith("error") for k, v in out.items() if k != "wrapped"), out
 
 
 def test_chat_tool_cannot_edit_a_declared_preset(server):
@@ -370,3 +398,9 @@ def test_legacy_arena_row_naming_a_declared_id(server):
     assert server.record("synthetic-reviewer") == before, "declared record changed"
     assert "synthetic-reviewer" in out["router_ids"], out
     assert server.call("GET", "/api/models")[0] == 200
+
+
+@pytest.mark.parametrize("name", WRAPPED)
+def test_each_wrapped_writer_is_needed(server, name):
+    before, out = layer(server, name)
+    assert server.rows() != before, f"{name} unwrapped and nothing changed: {out}"
