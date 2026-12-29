@@ -9,6 +9,7 @@ from pathlib import Path
 
 import planner_python
 from open_webui.internal.db import get_async_db_context
+from open_webui.models.chats import Chats
 from open_webui.models.notes import Note, Notes, normalize_pages
 from open_webui.utils.access_control.folders import has_folder_write_access
 from open_webui.utils.access_control.notes import has_note_access
@@ -64,6 +65,9 @@ async def create(
     async with get_async_db_context(db) as db:
         if folder_id is not None and not await has_folder_write_access(user_id, folder_id, db=db):
             raise PlanError(403, 'folder_not_writable')
+        chat = (meta or {}).get('origin_chat_id')
+        if chat is not None and await Chats.get_chat_by_id_and_user_id(chat, user_id, db=db) is None:
+            raise PlanError(422, 'unknown_chat')
         id = str(uuid.uuid4())
         plan = engine({'op': 'validate', 'plan': {**document, 'id': id, 'rev': '0'}})['plan']
         now = time.time_ns()
@@ -97,7 +101,14 @@ async def load(id: str, user_id: str, permission: str, db: AsyncSession):
 
 async def listing(user_id: str, db: AsyncSession) -> list[dict]:
     notes = await Notes.get_notes_by_user_id(user_id, 'read', skip=None, limit=None, db=db)
-    return [view(note) for note in notes if 'plan' in (note.data or {})]
+    plans = []
+    for note in notes:
+        if 'plan' in (note.data or {}):
+            try:
+                plans.append(view(note))
+            except PlanError:
+                continue
+    return plans
 
 
 async def write(id: str, seen: int, db: AsyncSession, **values) -> bool:
@@ -171,6 +182,11 @@ async def import_legacy(path: Path, key: str, owner: str, folder: str, zone: str
         raise PlanError(404, 'unknown_owner')
     title, document, meta = legacy_plan(json.loads(path.read_text()), key, zone)
     return await create(owner, title, document, folder_id=folder, meta=meta)
+
+
+async def is_plan(id: str) -> bool:
+    note = await Notes.get_note_by_id(id)
+    return note is not None and 'plan' in (note.data or {})
 
 
 def main(argv: list[str] | None = None) -> int:

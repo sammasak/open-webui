@@ -1,8 +1,10 @@
 import json
 import os
 import socket
+import sqlite3
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -269,6 +271,62 @@ def test_legacy_import_needs_an_explicit_owner_and_folder(server):
         assert [p["label"] for p in plan["plan"]["places"]] == ["Square", "Hill"]
         assert plan["plan"]["places"][0]["lat_e6"] == 39766000 and plan["plan"]["visits"] == []
     assert server.call("outsider", "GET", f"/api/v1/plans/{ids[0]}")[0] == 404
+
+
+def test_concurrent_commands_apply_exactly_once(server):
+    id = server.plan()["id"]
+    results = {}
+
+    def send(n):
+        results[n] = server.command("owner", id, f"race-{n}", move("0", f"2027-03-28T1{n}:00:00Z",
+                                                                  f"2027-03-28T1{n}:30:00Z"))
+
+    threads = [threading.Thread(target=send, args=(n,)) for n in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    won = [n for n, (status, _) in results.items() if status == 200]
+    assert len(won) == 1, results
+    assert all(status == 409 for n, (status, _) in results.items() if n not in won), results
+    plan = server.ok("owner", "GET", f"/api/v1/plans/{id}")["plan"]
+    assert plan["rev"] == "1"
+    moved = next(v for v in plan["visits"] if v["id"] == "v1")
+    assert moved["start"] == f"2027-03-28T1{won[0]}:00:00Z"
+
+
+def test_native_note_writes_to_a_plan_are_refused(server):
+    id = server.plan()["id"]
+    server.share(id)
+    busy = {"busy": [{"start": MARKER, "end": "2027-03-28T09:45:00Z"}]}
+    for who in ("editor", "admin", "owner"):
+        status, out = server.call(who, "POST", f"/api/v1/notes/{id}/update", {"data": busy})
+        assert (status, out["detail"]) == (403, "plan_note_read_only"), (who, out)
+        status, out = server.call(who, "POST", f"/api/v1/notes/{id}/history/any/restore")
+        assert status == 403, (who, out)
+        status, out = server.call(who, "DELETE", f"/api/v1/notes/{id}/delete")
+        assert status == 403, (who, out)
+    assert server.ok("owner", "GET", f"/api/v1/plans/{id}")["plan"]["rev"] == "0"
+    assert MARKER.encode() not in server.stored_bytes()
+    note = server.ok("owner", "POST", "/api/v1/notes/create", {"title": "Plain note", "data": {}})
+    assert server.call("owner", "POST", f"/api/v1/notes/{note['id']}/update", {"title": "Still plain"})[0] == 200
+
+
+def test_one_broken_plan_does_not_break_the_list(server):
+    good, broken = server.plan()["id"], server.plan()["id"]
+    with sqlite3.connect(server.data / "webui.db") as db:
+        db.execute("update note set data = json_set(data, '$.plan.rev', 'x') where id = ?", (broken,))
+    listed = {p["id"] for p in server.ok("owner", "GET", "/api/v1/plans/")}
+    assert good in listed and broken not in listed
+    status, out = server.call("owner", "GET", f"/api/v1/plans/{broken}")
+    assert status == 422, out
+
+
+def test_origin_chat_must_belong_to_the_actor(server):
+    chat = server.ok("outsider", "POST", "/api/v1/chats/new", {"chat": {"title": "Not yours", "messages": []}})
+    status, out = server.call("owner", "POST", "/api/v1/plans/create",
+                              {"title": "Synthetic Trip", **document(), "origin_chat_id": chat["id"]})
+    assert (status, out["detail"]) == (422, "unknown_chat"), out
 
 
 def test_base_package_has_no_plan_routes():

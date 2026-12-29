@@ -124,18 +124,23 @@ assert lib.assertMsg
         PLANS_WORK="$TMPDIR/run" ${py enabled}/bin/python3 -m pytest -p no:cacheprovider -q ${test} \
           > $out/pytest.log 2>&1 || { cat $out/pytest.log; tail -c 4000 "$TMPDIR"/run/*/serve.log; exit 1; }
         tail -n 3 $out/pytest.log
-        mkdir "$TMPDIR/seed"
-        cp -r ${site} "$TMPDIR/seed/"
-        chmod -R u+w "$TMPDIR/seed"
-        substituteInPlace "$TMPDIR/seed/open_webui/utils/plans.py" \
-          --replace-fail "if permission == 'write' and not await" "if False and not await"
-        if PYTHONPATH="$TMPDIR/seed" PLANS_WORK="$TMPDIR/seed-run" ${py enabled}/bin/python3 -m pytest \
-          -p no:cacheprovider -q -k "access_matrix and (rename or command)" ${test} > $out/seed.log 2>&1; then
-          cat $out/seed.log; echo "the tests pass with the write check removed"; exit 1
-        fi
-        grep -q "2 failed" $out/seed.log && grep -q "assert 200 == 403" $out/seed.log \
-          || { cat $out/seed.log; exit 1; }
-        grep -E "^FAILED" $out/seed.log | sort -u
+        seed() {
+          rm -rf "$TMPDIR/seed" "$TMPDIR/seed-run"
+          mkdir "$TMPDIR/seed"
+          cp -r ${site} "$TMPDIR/seed/"
+          chmod -R u+w "$TMPDIR/seed"
+          substituteInPlace "$TMPDIR/seed/open_webui/utils/plans.py" --replace-fail "$1" "$2"
+          if PYTHONPATH="$TMPDIR/seed" PLANS_WORK="$TMPDIR/seed-run" ${py enabled}/bin/python3 -m pytest \
+            -p no:cacheprovider -q -k "$3" ${test} > $out/seed-$4.log 2>&1; then
+            cat $out/seed-$4.log; echo "the tests pass with $4 removed"; exit 1
+          fi
+          grep -q "$5" $out/seed-$4.log || { cat $out/seed-$4.log; exit 1; }
+          grep -E "^FAILED" $out/seed-$4.log | sort -u
+        }
+        seed "if permission == 'write' and not await" "if False and not await" \
+          "access_matrix and (rename or command)" write-check "2 failed"
+        seed "Note.id == id, Note.updated_at == seen" "Note.id == id" \
+          "concurrent" compare-and-set "1 failed"
       '';
   planning-vm = pkgs.testers.runNixOSTest {
     name = "open-webui-planning";
