@@ -136,18 +136,23 @@ assert lib.assertMsg (evaluates
         MANAGED_MODELS_WORK="$TMPDIR/run" ${py}/bin/python3 -m pytest -p no:cacheprovider -q ${test} \
           > $out/pytest.log 2>&1 || { cat $out/pytest.log; tail -c 4000 "$TMPDIR/run/serve.log"; exit 1; }
         tail -n 3 $out/pytest.log
-        mkdir "$TMPDIR/seed"
-        cp -r ${backend}/${pkgs.python3.sitePackages}/open_webui "$TMPDIR/seed/"
-        chmod -R u+w "$TMPDIR/seed"
-        substituteInPlace "$TMPDIR/seed/open_webui/utils/managed_models.py" \
-          --replace-fail "if id in current and id not in ours and not spec[id].get('adopt')" "if False"
-        if PYTHONPATH="$TMPDIR/seed" MANAGED_MODELS_WORK="$TMPDIR/seed-run" ${py}/bin/python3 -m pytest \
-          -p no:cacheprovider -q -k collision ${test} > $out/seed.log 2>&1; then
-          cat $out/seed.log; echo "the collision test passes with the ownership check removed"; exit 1
-        fi
-        grep -q "1 failed" $out/seed.log && grep -q "assert 0 != 0" $out/seed.log \
-          || { cat $out/seed.log; exit 1; }
-        grep -E "^(FAILED|E  +assert 0 != 0)" $out/seed.log | sort -u
+        seed() {
+          rm -rf "$TMPDIR/seed" "$TMPDIR/seed-run"
+          mkdir "$TMPDIR/seed"
+          cp -r ${backend}/${pkgs.python3.sitePackages}/open_webui "$TMPDIR/seed/"
+          chmod -R u+w "$TMPDIR/seed"
+          substituteInPlace "$TMPDIR/seed/open_webui/utils/managed_models.py" --replace-fail "$1" "$2"
+          if PYTHONPATH="$TMPDIR/seed" MANAGED_MODELS_WORK="$TMPDIR/seed-run" ${py}/bin/python3 -m pytest \
+            -p no:cacheprovider -q -k "$3" ${test} > $out/seed-$3.log 2>&1; then
+            cat $out/seed-$3.log; echo "the $3 test passes on the seeded copy"; exit 1
+          fi
+          grep -q "1 failed" $out/seed-$3.log && grep -qF "$4" $out/seed-$3.log \
+            || { cat $out/seed-$3.log; exit 1; }
+          grep -E "^(FAILED|E  )" $out/seed-$3.log | sort -u
+        }
+        seed "if id in current and id not in ours and not spec[id].get('adopt')" "if False" collision \
+          "assert 0 != 0"
+        seed "if path.endswith('/configs/router_models'):" "if False:" router "declared record changed"
       '';
   upstream-delta =
     pkgs.runCommand "open-webui-upstream-delta"

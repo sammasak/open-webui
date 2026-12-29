@@ -3,8 +3,10 @@ import json
 import os
 import sys
 from pathlib import Path
+from typing import Annotated
 
-from fastapi import HTTPException, Request
+from fastapi import Depends, HTTPException, Request
+from open_webui.utils.auth import get_verified_user
 
 MARKER = 'managed_by'
 OWNER = 'open-webui-declarative'
@@ -19,21 +21,40 @@ def declared() -> dict[str, dict]:
     return json.loads(Path(path).read_text()) if path else {}
 
 
-async def guard(request: Request) -> None:
-    """Refuse a write through the models router that touches a declared preset, before the route runs."""
+def ids_in(items) -> set[str]:
+    if not isinstance(items, list):
+        return set()
+    return {m['id'] for m in items if isinstance(m, dict) and isinstance(m.get('id'), str)}
+
+
+async def router_ids(new) -> set[str]:
+    """Router model IDs added or removed by a save; removing one deletes the model record of that ID."""
+    from open_webui.models.config import Config
+
+    return ids_in(new) ^ ids_in(await Config.get('router.models', []) or [])
+
+
+async def guard(request: Request, user: Annotated[object, Depends(get_verified_user)]) -> None:
+    """Refuse a write through the models or configs router that touches a declared preset, before the route runs."""
     if request.method in ('GET', 'HEAD', 'OPTIONS') or not (ids := set(declared())):
         return
-    targets = {request.query_params.get('id')}
     try:
         body = await request.json()
     except ValueError:
         body = None
-    if isinstance(body, dict):
-        targets.add(body.get('id'))
-        models = body.get('models')
-        if isinstance(models, list):
-            targets.update(m.get('id') for m in models if isinstance(m, dict))
-    hit = ids if request.url.path.endswith(WHOLE) else ids & targets
+    body = body if isinstance(body, dict) else {}
+    path = request.url.path
+    if path.endswith('/configs/router_models'):
+        hit = ids & await router_ids(body.get('ROUTER_MODELS'))
+    elif path.endswith('/configs/import'):
+        config = body.get('config') if isinstance(body.get('config'), dict) else {}
+        hit = ids & await router_ids(config['router.models']) if 'router.models' in config else set()
+    elif '/configs/' in path:
+        hit = set()
+    elif path.endswith(WHOLE):
+        hit = ids
+    else:
+        hit = ids & (ids_in([body, {'id': request.query_params.get('id')}]) | ids_in(body.get('models')))
     if hit:
         raise HTTPException(403, REFUSED.format(', '.join(sorted(hit))))
 

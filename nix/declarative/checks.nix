@@ -151,6 +151,10 @@ assert lib.assertMsg (
             enable = true;
             settings.ldap.enable = true;
             secretFiles.audio.stt.deepgram.api_key = "/run/keys/deepgram";
+            models.synthetic-vm-preset = {
+              name = "Synthetic VM Preset";
+              base_model_id = "synthetic-base";
+            };
           };
         };
         specialisation.plain.configuration.services.open-webui.declarative.enable = lib.mkForce false;

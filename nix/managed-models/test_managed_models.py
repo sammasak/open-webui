@@ -14,6 +14,7 @@ import pytest
 WORK = Path(os.environ["MANAGED_MODELS_WORK"])
 DECLARED = WORK / "models.json"
 PUBLIC = [{"principal_type": "anyone", "principal_id": "*", "permission": "read"}]
+GROUP = [{"principal_type": "group", "principal_id": "synthetic-group", "permission": "read"}]
 FIXTURE = {
     "synthetic-planner": {
         "name": "Synthetic Planner",
@@ -27,9 +28,10 @@ FIXTURE = {
 }
 RENAMED = {
     **{k: v for k, v in FIXTURE.items() if k != "synthetic-retiree"},
-    "synthetic-planner": {**FIXTURE["synthetic-planner"], "name": "Synthetic Trip Planner"},
+    "synthetic-planner": {**FIXTURE["synthetic-planner"], "name": "Synthetic Trip Planner", "access_grants": GROUP},
 }
 TAKEN = {"name": "Synthetic Taken", "base_model_id": "synthetic-base"}
+CURRENT = {**RENAMED, "synthetic-taken": {**TAKEN, "adopt": True}}
 TABLES = ("model", "model_history", "access_grant")
 
 
@@ -94,9 +96,9 @@ class Server:
         self.proc.wait(timeout=60)
         self.log.close()
 
-    def call(self, method, path, body=None):
+    def call(self, method, path, body=None, auth=True):
         headers = {"Content-Type": "application/json"}
-        if self.token:
+        if self.token and auth:
             headers["Authorization"] = f"Bearer {self.token}"
         data = None if body is None else json.dumps(body).encode()
         req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", data, headers, method=method)
@@ -114,6 +116,16 @@ class Server:
     def rows(self):
         with sqlite3.connect(f"file:{self.data / 'webui.db'}?mode=ro", uri=True) as db:
             return {t: sorted(map(repr, db.execute(f"select * from {t}").fetchall())) for t in TABLES}
+
+    def grants(self, id):
+        with sqlite3.connect(f"file:{self.data / 'webui.db'}?mode=ro", uri=True) as db:
+            return sorted(db.execute("select principal_type, principal_id, permission from access_grant "
+                                     "where resource_type = 'model' and resource_id = ?", (id,)).fetchall())
+
+    def record(self, id):
+        with sqlite3.connect(f"file:{self.data / 'webui.db'}?mode=ro", uri=True) as db:
+            return [sorted(map(repr, db.execute(f"select * from {t} where {c} = ?", (id,)).fetchall()))
+                    for t, c in (("model", "id"), ("model_history", "model_id"), ("access_grant", "resource_id"))]
 
     def models(self):
         with sqlite3.connect(f"file:{self.data / 'webui.db'}?mode=ro", uri=True) as db:
@@ -196,6 +208,7 @@ def test_rename_and_retire(server):
     assert len(models) == count
     assert sorted(m["id"] for m in models.values() if "Planner" in m["name"]) == ["synthetic-planner", "user-planner"]
     assert models["synthetic-planner"]["name"] == "Synthetic Trip Planner"
+    assert server.grants("synthetic-planner") == [("group", "synthetic-group", "read")]
     assert models["synthetic-retiree"]["is_active"] == 0
     assert models["synthetic-retiree"]["meta"]["managed_by"] == "open-webui-declarative"
     assert models["user-planner"] == server.user_owned
@@ -220,7 +233,7 @@ def test_collision_fails_and_adoption_is_explicit(server):
 
 
 def test_managed_writes_refused(server):
-    spec = {**RENAMED, "synthetic-taken": {**TAKEN, "adopt": True}}
+    spec = CURRENT
     DECLARED.write_text(json.dumps(spec))
     planner = server.ok("GET", "/api/v1/models/model?id=synthetic-planner")
     history = server.ok("GET", "/api/v1/models/model/history?id=synthetic-planner")
@@ -254,3 +267,43 @@ def test_unmanaged_writes_pass(server):
     assert updated["name"] == "Synthetic Planner Edited"
     assert server.ok("POST", "/api/v1/models/model/delete", {"id": "synthetic-retiree"}) is True
     assert "synthetic-retiree" not in server.models()
+
+
+def test_unauthenticated_and_malformed_writes(server):
+    DECLARED.write_text(json.dumps(CURRENT))
+    before = server.rows()
+    for method, path in (("DELETE", "/api/v1/models/delete/all"), ("POST", "/api/v1/models/sync")):
+        status, text = server.call(method, path, {"models": []}, auth=False)
+        assert status == 401, (path, status, text[:500])
+        assert not any(id in text for id in CURRENT), text
+    for body in ({"id": ["synthetic-planner"]}, {"id": {"synthetic-planner": 1}}, {"models": "synthetic-planner"}):
+        status, text = server.call("POST", "/api/v1/models/model/delete", body)
+        assert 400 <= status < 500, (body, status, text[:500])
+    assert server.rows() == before
+
+
+def router(id):
+    return {"id": id, "name": f"Synthetic Router {id}", "meta": {"routes": [{"model_id": "synthetic-base"}]}}
+
+
+def test_router_models_cannot_delete_a_declared_preset(server):
+    dormant = {"name": "Synthetic Dormant", "base_model_id": "synthetic-base", "is_active": False,
+               "access_grants": PUBLIC}
+    server.applied({**CURRENT, "synthetic-dormant": dormant})
+    before = server.record("synthetic-dormant")
+    assert before[0] and before[1] and before[2]
+    added = server.call("POST", "/api/v1/configs/router_models", {"ROUTER_MODELS": [router("synthetic-dormant")]})
+    removed = server.call("POST", "/api/v1/configs/router_models", {"ROUTER_MODELS": []})
+    assert server.record("synthetic-dormant") == before, "declared record changed"
+    assert added[0] == 403 and json.loads(added[1]) == refusal("synthetic-dormant"), added
+    assert removed[0] == 200, removed
+
+    server.ok("POST", "/api/v1/configs/router_models", {"ROUTER_MODELS": [router("synthetic-routed")]})
+    server.applied({**CURRENT, "synthetic-dormant": dormant, "synthetic-routed": TAKEN})
+    before = server.record("synthetic-routed")
+    removed = server.call("POST", "/api/v1/configs/router_models", {"ROUTER_MODELS": []})
+    imported = server.call("POST", "/api/v1/configs/import", {"config": {"router.models": []}})
+    assert server.record("synthetic-routed") == before, "declared record changed"
+    assert removed[0] == 403 and json.loads(removed[1]) == refusal("synthetic-routed"), removed
+    assert imported[0] == 403 and json.loads(imported[1]) == refusal("synthetic-routed"), imported
+    server.ok("POST", "/api/v1/configs/router_models", {"ROUTER_MODELS": [router("synthetic-routed")]})
