@@ -52,7 +52,7 @@ board = server.ok("owner", "POST", "/api/v1/canvases/create",
                   {"title": "Synthetic board", "data": {"nodes": nodes, "edges": {}}})["id"]
 server.ok("admin", "POST", f"/api/v1/notes/{plan}/access/update", {"access_grants": [
     {"principal_type": "user", "principal_id": server.ids["editor"], "permission": "read"}]})
-server.ok("owner", "POST", f"/api/v1/canvases/{board}/access/update", {"access_grants": [
+server.ok("admin", "POST", f"/api/v1/canvases/{board}/access/update", {"access_grants": [
     {"principal_type": "user", "principal_id": server.ids["editor"], "permission": "read"},
     {"principal_type": "user", "principal_id": server.ids["editor"], "permission": "write"}]})
 origin = f"http://127.0.0.1:{server.port}"
