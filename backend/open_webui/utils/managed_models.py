@@ -50,7 +50,7 @@ def protect(owner, name: str, ids_of, skip: bool = False) -> None:
         if not skip:
             raise ManagedModelError(hit)
         log.warning('%s skipped for declared model presets: %s', name, ', '.join(sorted(hit)))
-        return await Models.get_model_by_id(*hit) if name == 'toggle_model_by_id' else None
+        return await Models.get_model_by_id(*hit) if name == 'toggle_model_by_id' else []
 
     setattr(owner, name, wrapper)
 
