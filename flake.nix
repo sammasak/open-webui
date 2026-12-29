@@ -12,6 +12,7 @@
           src = import ./nix/source.nix { inherit (final) lib; };
         };
         open-webui-maps = final.callPackage ./nix/maps.nix { };
+        open-webui-planning = (final.callPackage ./nix/planning { }).package;
       };
       pkgs = import nixpkgs {
         inherit system;
@@ -23,7 +24,7 @@
       overlays.default = overlay;
       packages.${system} = {
         default = pkgs.open-webui;
-        inherit (pkgs) open-webui open-webui-maps;
+        inherit (pkgs) open-webui open-webui-maps open-webui-planning;
       };
       nixosModules = {
         default = ./nix/declarative/module.nix;
@@ -32,6 +33,10 @@
       checks.${system} =
         import ./nix/checks.nix { inherit pkgs nixpkgs overlay; }
         // import ./nix/declarative/checks.nix {
+          inherit pkgs nixpkgs;
+          module = ./nix/declarative/module.nix;
+        }
+        // import ./nix/planning/checks.nix {
           inherit pkgs nixpkgs;
           module = ./nix/declarative/module.nix;
         };

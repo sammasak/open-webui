@@ -6,6 +6,10 @@ use jiff::tz::TimeZone;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+mod protocol;
+
+pub use protocol::{BUILD, PROTOCOL_VERSION, call};
+
 pub const COMMAND_VERSION: u64 = 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
@@ -112,9 +116,35 @@ id!(PlaceId);
 id!(VisitId);
 id!(MentionId);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(transparent)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Revision(u64);
+
+impl Serialize for Revision {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.0.to_string())
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum WireRevision {
+    Number(u64),
+    Text(String),
+}
+
+impl<'de> Deserialize<'de> for Revision {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match WireRevision::deserialize(deserializer)? {
+            WireRevision::Number(value) => Ok(Self(value)),
+            WireRevision::Text(text) => text
+                .parse::<u64>()
+                .ok()
+                .filter(|value| value.to_string() == text)
+                .map(Self)
+                .ok_or_else(|| serde::de::Error::custom("revision is not a canonical decimal")),
+        }
+    }
+}
 
 impl Revision {
     #[must_use]
@@ -129,10 +159,10 @@ impl Revision {
 }
 
 pub fn instant(text: &str) -> Result<Timestamp, Error> {
-    if !text.ends_with('Z') {
-        return Err(Error::InvalidInstant);
-    }
-    text.parse().map_err(|_| Error::InvalidInstant)
+    text.parse::<Timestamp>()
+        .ok()
+        .filter(|at| at.to_string() == text)
+        .ok_or(Error::InvalidInstant)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -559,10 +589,16 @@ struct WireReschedule {
 
 impl Reschedule {
     pub fn from_json(text: &str) -> Result<Self, Error> {
-        Self::from_value(serde_json::from_str(text).map_err(|e| shape(&e))?)
+        Self::head(&serde_json::from_str(text).map_err(|e| shape(&e))?)?;
+        Self::from_wire(serde_json::from_str(text).map_err(|e| shape(&e))?)
     }
 
     pub fn from_value(value: Value) -> Result<Self, Error> {
+        Self::head(&value)?;
+        Self::from_wire(serde_json::from_value(value).map_err(|e| shape(&e))?)
+    }
+
+    fn head(value: &Value) -> Result<(), Error> {
         let fields: &Map<String, Value> = value.as_object().ok_or(Error::Malformed)?;
         match fields.get("v").map(Value::as_u64) {
             None => return Err(Error::Malformed),
@@ -574,7 +610,10 @@ impl Reschedule {
             Some(Some("reschedule")) => {}
             Some(_) => return Err(Error::UnsupportedOperation),
         }
-        let wire: WireReschedule = serde_json::from_value(value).map_err(|e| shape(&e))?;
+        Ok(())
+    }
+
+    fn from_wire(wire: WireReschedule) -> Result<Self, Error> {
         Ok(Self {
             interval: Interval::parse(&wire.start, &wire.end)?,
             plan: wire.plan,
@@ -678,8 +717,15 @@ pub enum Overlap {
 }
 
 impl Availability {
+    pub fn from_json(text: &str) -> Result<Self, Error> {
+        Self::from_wire(&serde_json::from_str(text).map_err(|e| shape(&e))?)
+    }
+
     pub fn from_value(value: Value) -> Result<Self, Error> {
-        let wire: WireAvailability = serde_json::from_value(value).map_err(|e| shape(&e))?;
+        Self::from_wire(&serde_json::from_value(value).map_err(|e| shape(&e))?)
+    }
+
+    fn from_wire(wire: &WireAvailability) -> Result<Self, Error> {
         Ok(Self {
             busy: wire
                 .busy

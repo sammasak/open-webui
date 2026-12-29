@@ -1,0 +1,145 @@
+{
+  pkgs,
+  nixpkgs,
+  module,
+}:
+let
+  inherit (pkgs) lib;
+  base = pkgs.open-webui;
+  enabled = pkgs.open-webui-planning;
+  inherit (enabled.planning) build web;
+  fixture = ../../extensions/planning/planner-core/tests/fixtures/move-visit.json;
+  env = p: pkgs.python3.withPackages (ps: [ (ps.toPythonModule p) ]);
+  eval =
+    extra:
+    (nixpkgs.lib.nixosSystem {
+      modules = [
+        module
+        {
+          nixpkgs.pkgs = pkgs;
+          boot.isContainer = true;
+          system.stateVersion = lib.trivial.release;
+          services.open-webui = {
+            enable = true;
+            declarative = {
+              enable = true;
+              planning.enable = true;
+            };
+          };
+        }
+        extra
+      ];
+    }).config;
+  planned = eval { };
+  explicit = eval { services.open-webui.package = base; };
+  failed = c: map (a: a.message) (lib.filter (a: !a.assertion) c.assertions);
+  unit = planned.systemd.units."open-webui.service".text;
+in
+assert lib.assertMsg (base.drvPath != enabled.drvPath) "the planning package equals the base package";
+assert lib.assertMsg (
+  planned.services.open-webui.package.drvPath == enabled.drvPath
+) "the module composes a different planning package than the overlay";
+assert lib.assertMsg (failed planned == [ ]) "planning.enable fails: ${toString (failed planned)}";
+assert lib.assertMsg (lib.hasInfix "-m planner_python" unit) "the unit runs no planner_python check";
+assert lib.assertMsg (
+  lib.any (lib.hasInfix "declarative.planning needs a package built with the planning engine") (
+    failed explicit
+  )
+) "an explicit base package with planning.enable is not refused";
+{
+  planning-packages =
+    pkgs.runCommand "open-webui-planning-packages"
+      {
+        closure = pkgs.closureInfo { rootPaths = [ base ]; };
+      }
+      ''
+        test ! -e ${base.frontend}/share/open-webui/planning
+        if grep -q planner $closure/store-paths; then
+          echo "the base package closure holds a planner path"
+          exit 1
+        fi
+        if ${env base}/bin/python3 -c "import planner_python" 2>/dev/null; then
+          echo "the base package imports planner_python"
+          exit 1
+        fi
+        for f in build.json planner.js worker.js planner_web.js planner_web_bg.wasm; do
+          test -s ${enabled.frontend}/share/open-webui/planning/$f
+        done
+        ${env enabled}/bin/python3 -m planner_python ${enabled.frontend}/share/open-webui/planning/build.json
+        printf '{"build":"other","protocol":1}' > wrong.json
+        if ${env enabled}/bin/python3 -m planner_python wrong.json 2>/dev/null; then
+          echo "a wrong build identity passed the start check"
+          exit 1
+        fi
+        touch $out
+      '';
+  planning-parity =
+    pkgs.runCommand "open-webui-planning-parity"
+      {
+        nativeBuildInputs = [
+          (pkgs.python3.withPackages (ps: [
+            enabled.planning.python
+            ps.playwright
+            ps.brotli
+          ]))
+        ];
+        PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.browsers;
+        PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
+      }
+      ''
+        export HOME="$TMPDIR/home"
+        mkdir -p "$HOME" $out
+        python3 -I ${./parity.py} ${web} ${fixture} ${build} $out
+      '';
+  planning-vm = pkgs.testers.runNixOSTest {
+    name = "open-webui-planning";
+    nodes.machine = {
+      imports = [ module ];
+      virtualisation = {
+        memorySize = 3072;
+        cores = 2;
+        diskSize = 4096;
+      };
+      environment.systemPackages = [ pkgs.curl ];
+      services.open-webui = {
+        enable = true;
+        environment = {
+          WEBUI_SECRET_KEY = "synthetic-planning-vm";
+          OFFLINE_MODE = "True";
+          HF_HUB_OFFLINE = "1";
+          TRANSFORMERS_OFFLINE = "1";
+          BYPASS_EMBEDDING_AND_RETRIEVAL = "True";
+          ENABLE_OLLAMA_API = "False";
+          ENABLE_OPENAI_API = "False";
+          ENABLE_VERSION_UPDATE_CHECK = "False";
+        };
+        declarative = {
+          enable = true;
+          planning.enable = true;
+        };
+      };
+    };
+    testScript = ''
+      import json
+      machine.wait_for_unit("open-webui.service")
+      machine.wait_for_open_port(8080)
+      url = "http://127.0.0.1:8080"
+      served = json.loads(machine.succeed(f"curl -sf {url}/planning/build.json"))
+      assert served["build"] == "${build}", served
+      kind = machine.succeed(f"curl -sf -o /dev/null -w '%{{content_type}}' {url}/planning/planner_web_bg.wasm")
+      assert kind.startswith("application/wasm"), kind
+      machine.succeed(f"curl -sf {url}/planning/planner.js | grep -q 'export async function connect'")
+      machine.succeed(f"curl -sf {url}/planning/worker.js | grep -q planner_web.js")
+      machine.succeed(f"curl -sf {url}/ | grep -qi '<html'")
+      pre = machine.succeed("systemctl show -P ExecStartPre open-webui.service")
+      assert "-m planner_python" in pre and "status=0" in pre, pre
+      units = machine.succeed("systemctl list-units --all --plain --no-legend 'open-webui*' | wc -l").strip()
+      assert units == "1", units
+      listeners = machine.succeed("ss -Htlnp | grep -c ':8080 '").strip()
+      assert listeners == "1", listeners
+      machine.succeed("printf '{\"build\":\"other\",\"protocol\":1}' > /tmp/wrong.json")
+      check = pre.split("argv[]=")[1].split(" ;")[0].rsplit(" ", 1)[0]
+      machine.fail(f"{check} /tmp/wrong.json")
+    '';
+  };
+}

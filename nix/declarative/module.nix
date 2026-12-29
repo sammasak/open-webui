@@ -21,6 +21,9 @@ let
   '';
   models = cfg.declarative.models;
   python = pkgs.python3.withPackages (ps: [ (ps.toPythonModule cfg.package) ]);
+  planning = pkgs.callPackage ../planning {
+    open-webui = pkgs.callPackage ../package.nix { src = import ../source.nix { inherit lib; }; };
+  };
   option =
     type: default: description:
     lib.mkOption { inherit type default description; };
@@ -52,9 +55,17 @@ in
       workspace model presets keyed by model ID, applied through the app's model layer before each start; null leaves
       presets alone, and a preset removed from a non-null set is deactivated, not deleted
     '';
+    planning.enable = lib.mkEnableOption "the planning engine: the native planner_python module in the service's Python environment and the planner worker assets served at /planning/, checked against one build identity before each start; remote calls stay off";
   };
   config = lib.mkIf (cfg.enable && cfg.declarative.enable) {
+    services.open-webui.package = lib.mkIf cfg.declarative.planning.enable (
+      lib.mkDefault planning.package
+    );
     assertions = [
+      {
+        assertion = cfg.declarative.planning.enable -> cfg.package ? planning;
+        message = "services.open-webui.declarative.planning needs a package built with the planning engine; leave services.open-webui.package unset or use the open-webui-planning package";
+      }
       {
         assertion = cfg.package.version == version;
         message = "services.open-webui.declarative describes Open WebUI ${version}, the package is ${cfg.package.version}";
@@ -96,10 +107,15 @@ in
           LoadCredential = out.credentials;
           ExecStart = lib.mkForce "${credentials} ${lib.getExe cfg.package} serve --host \"${cfg.host}\" --port ${toString cfg.port}";
         })
+        (lib.mkIf cfg.declarative.planning.enable {
+          ExecStartPre = [
+            "${python.interpreter} -m planner_python ${cfg.package.frontend}/share/open-webui/planning/build.json"
+          ];
+        })
         (lib.mkIf (models != null) {
-          ExecStartPre = "${
+          ExecStartPre = [ "${
             lib.optionalString (out.credentials != [ ]) "${credentials} "
-          }${pkgs.coreutils}/bin/env FRONTEND_BUILD_DIR=${cfg.package.frontend}/share/open-webui ${python.interpreter} -m open_webui.utils.managed_models apply";
+          }${pkgs.coreutils}/bin/env FRONTEND_BUILD_DIR=${cfg.package.frontend}/share/open-webui ${python.interpreter} -m open_webui.utils.managed_models apply" ];
         })
       ];
     };

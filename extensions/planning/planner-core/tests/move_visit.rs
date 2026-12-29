@@ -159,7 +159,9 @@ fn mentions_resolve_to_visits_and_their_place() {
 fn preview_moves_only_v1_and_keeps_the_base_snapshot() {
     let plan = plan();
     let snapshot = plan.to_value();
-    assert_eq!(snapshot, fixture()["plan"]);
+    let mut original = fixture()["plan"].clone();
+    original["rev"] = json!("7");
+    assert_eq!(snapshot, original);
     let expect = &fixture()["expect"];
     let preview = plan.preview(&command()).unwrap();
     let candidate = preview.candidate();
@@ -182,7 +184,7 @@ fn preview_moves_only_v1_and_keeps_the_base_snapshot() {
     assert_eq!(candidate.places(), plan.places());
     assert_eq!(candidate.rev(), plan.rev());
     assert_eq!(plan.to_value(), snapshot);
-    assert_eq!(fixture()["plan"], snapshot);
+    assert_eq!(Plan::from_value(snapshot).unwrap(), plan);
 }
 
 #[test]
