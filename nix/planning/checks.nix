@@ -35,17 +35,20 @@ let
   failed = c: map (a: a.message) (lib.filter (a: !a.assertion) c.assertions);
   unit = planned.systemd.units."open-webui.service".text;
 in
-assert lib.assertMsg (base.drvPath != enabled.drvPath) "the planning package equals the base package";
+assert lib.assertMsg (
+  base.drvPath != enabled.drvPath
+) "the planning package equals the base package";
 assert lib.assertMsg (
   planned.services.open-webui.package.drvPath == enabled.drvPath
 ) "the module composes a different planning package than the overlay";
 assert lib.assertMsg (failed planned == [ ]) "planning.enable fails: ${toString (failed planned)}";
-assert lib.assertMsg (lib.hasInfix "-m planner_python" unit) "the unit runs no planner_python check";
-assert lib.assertMsg (
-  lib.any (lib.hasInfix "declarative.planning needs a package built with the planning engine") (
+assert lib.assertMsg (lib.hasInfix "-m planner_python" unit)
+  "the unit runs no planner_python check";
+assert lib.assertMsg
+  (lib.any (lib.hasInfix "declarative.planning needs a package built with the planning engine") (
     failed explicit
-  )
-) "an explicit base package with planning.enable is not refused";
+  ))
+  "an explicit base package with planning.enable is not refused";
 {
   planning-packages =
     pkgs.runCommand "open-webui-planning-packages"
@@ -138,7 +141,11 @@ assert lib.assertMsg (
       listeners = machine.succeed("ss -Htlnp | grep -c ':8080 '").strip()
       assert listeners == "1", listeners
       machine.succeed("printf '{\"build\":\"other\",\"protocol\":1}' > /tmp/wrong.json")
-      check = pre.split("argv[]=")[1].split(" ;")[0].rsplit(" ", 1)[0]
+      check = next(
+          part.split(" ;")[0].rsplit(" ", 1)[0]
+          for part in pre.split("argv[]=")[1:]
+          if "-m planner_python" in part.split(" ;")[0]
+      )
       machine.fail(f"{check} /tmp/wrong.json")
     '';
   };

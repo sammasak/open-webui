@@ -113,9 +113,11 @@ in
           ];
         })
         (lib.mkIf (models != null) {
-          ExecStartPre = [ "${
-            lib.optionalString (out.credentials != [ ]) "${credentials} "
-          }${pkgs.coreutils}/bin/env FRONTEND_BUILD_DIR=${cfg.package.frontend}/share/open-webui ${python.interpreter} -m open_webui.utils.managed_models apply" ];
+          ExecStartPre = [
+            "${
+              lib.optionalString (out.credentials != [ ]) "${credentials} "
+            }${pkgs.coreutils}/bin/env FRONTEND_BUILD_DIR=${cfg.package.frontend}/share/open-webui ${python.interpreter} -m open_webui.utils.managed_models apply"
+          ];
         })
       ];
     };
