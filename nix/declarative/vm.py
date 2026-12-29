@@ -29,11 +29,13 @@ token = json.loads(machine.succeed(
     "curl -sf -H 'Content-Type: application/json' http://127.0.0.1:8080/api/v1/auths/signup "
     "-d '{\"name\": \"Admin\", \"email\": \"admin@example.com\", \"password\": \"Synthetic-pass-1234\"}'"
 ))["token"]
-saved = json.loads(machine.succeed(
-    f"curl -sf -H 'Authorization: Bearer {token}' -H 'Content-Type: application/json' "
+status = machine.succeed(
+    f"curl -s -o /tmp/ldap.json -w '%{{http_code}}' -H 'Authorization: Bearer {token}' "
+    "-H 'Content-Type: application/json' "
     "http://127.0.0.1:8080/api/v1/auths/admin/config/ldap -d '{\"enable_ldap\": false}'"
-))
-assert saved["ENABLE_LDAP"] is True, saved
+).strip()
+refused = json.loads(machine.succeed("cat /tmp/ldap.json"))
+assert status == "403" and "ldap.enable" in refused["detail"], (status, refused)
 assert up()["enable_ldap"] is True
 assert machine.succeed(f"sqlite3 {DB} \"select count(*) from config where key = 'ldap.enable'\"").strip() == "0"
 
