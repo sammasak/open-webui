@@ -1,3 +1,10 @@
+#![expect(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    reason = "test helpers fail the test on a broken fixture"
+)]
+
 use std::collections::BTreeMap;
 
 use jiff::civil::Date;
@@ -80,7 +87,7 @@ fn with_proposal(edit: impl FnOnce(&mut serde_json::Map<String, Value>)) -> Valu
     value
 }
 
-fn zoned(zone: &str, visits: Value) -> Plan {
+fn zoned(zone: &str, visits: &Value) -> Plan {
     Plan::from_value(json!({
         "id": "z", "rev": 1, "zone": zone,
         "places": [{"id": "x", "label": "X", "lat_e6": 0, "lon_e6": 0}],
@@ -93,7 +100,12 @@ fn zoned(zone: &str, visits: Value) -> Plan {
 #[test]
 fn spring_trip_has_three_days_three_places_four_visits() {
     let plan = plan();
-    let days: Vec<String> = plan.days().unwrap().iter().map(ToString::to_string).collect();
+    let days: Vec<String> = plan
+        .days()
+        .unwrap()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
     assert_eq!(days, ["2027-03-27", "2027-03-28", "2027-03-29"]);
     assert_eq!(plan.places().len(), 3);
     assert_eq!(plan.visits().len(), 4);
@@ -109,9 +121,15 @@ fn day_and_trip_projection_match_the_fixture() {
     let expect = &fixture()["expect"];
     let on_day = plan.visits_on(day()).unwrap();
     assert_eq!(ids(&on_day), expected_ids(&expect["dayVisitIds"]));
-    assert_eq!(pin_map(pins(on_day.iter().copied())), expect["pinsByPlaceForDay"]);
+    assert_eq!(
+        pin_map(pins(on_day.iter().copied())),
+        expect["pinsByPlaceForDay"]
+    );
     assert_eq!(pin_map(pins(plan.visits())), expect["pinsByPlaceForTrip"]);
-    assert_eq!(local_starts(&plan, day()), expect["beforeLocalStartsForDay"]);
+    assert_eq!(
+        local_starts(&plan, day()),
+        expect["beforeLocalStartsForDay"]
+    );
 }
 
 #[test]
@@ -131,7 +149,10 @@ fn mentions_resolve_to_visits_and_their_place() {
         assert_eq!(place.id().as_str(), "s");
         assert_eq!(place.label(), "Square");
     }
-    assert_eq!(plan.resolve(&MentionId::new("m9")).unwrap_err(), Error::UnknownMention);
+    assert_eq!(
+        plan.resolve(&MentionId::new("m9")).unwrap_err(),
+        Error::UnknownMention
+    );
 }
 
 #[test]
@@ -143,7 +164,10 @@ fn preview_moves_only_v1_and_keeps_the_base_snapshot() {
     let preview = plan.preview(&command()).unwrap();
     let candidate = preview.candidate();
 
-    assert_eq!(local_starts(candidate, day()), expect["afterLocalStartsForDay"]);
+    assert_eq!(
+        local_starts(candidate, day()),
+        expect["afterLocalStartsForDay"]
+    );
     assert_eq!(preview.changes().len(), 1);
     let change = &preview.changes()[0];
     assert_eq!(change.visit().as_str(), "v1");
@@ -167,8 +191,14 @@ fn private_conflict_is_only_for_a_before_the_move() {
     let expect = &fixture()["expect"];
     for name in ["A", "B"] {
         let review = plan.review(&command(), &viewer(name)).unwrap();
-        assert_eq!(known(review.private().before()), expected_ids(&expect["conflictsBefore"][name]));
-        assert_eq!(known(review.private().after()), expected_ids(&expect["conflictsAfter"][name]));
+        assert_eq!(
+            known(review.private().before()),
+            expected_ids(&expect["conflictsBefore"][name])
+        );
+        assert_eq!(
+            known(review.private().after()),
+            expected_ids(&expect["conflictsAfter"][name])
+        );
     }
 }
 
@@ -180,7 +210,10 @@ fn shared_diff_is_identical_for_both_viewers_and_carries_no_private_values() {
     assert_eq!(a.shared(), b.shared());
     let shared = a.shared().to_value().to_string();
     assert_eq!(shared, b.shared().to_value().to_string());
-    for busy in fixture()["privateHarnessOnly"]["A"]["busy"].as_array().unwrap() {
+    for busy in fixture()["privateHarnessOnly"]["A"]["busy"]
+        .as_array()
+        .unwrap()
+    {
         for edge in ["start", "end"] {
             assert!(!shared.contains(busy[edge].as_str().unwrap()));
         }
@@ -206,7 +239,10 @@ fn touching_intervals_do_not_clash() {
         "fresh": true
     }))
     .unwrap();
-    assert_eq!(one_second.conflicts(plan.visits()), Overlap::Known(vec![VisitId::new("v1")]));
+    assert_eq!(
+        one_second.conflicts(plan.visits()),
+        Overlap::Known(vec![VisitId::new("v1")])
+    );
 }
 
 #[test]
@@ -225,7 +261,7 @@ fn stale_availability_stays_unknown() {
 fn madrid_autumn_change_has_a_25_hour_day() {
     let plan = zoned(
         "Europe/Madrid",
-        json!([
+        &json!([
             {"id": "a", "place": "x", "start": "2027-10-30T22:30:00Z", "end": "2027-10-30T23:00:00Z"},
             {"id": "b", "place": "x", "start": "2027-10-31T00:59:59Z", "end": "2027-10-31T01:00:00Z"},
             {"id": "c", "place": "x", "start": "2027-10-31T01:00:00Z", "end": "2027-10-31T02:00:00Z"}
@@ -235,15 +271,21 @@ fn madrid_autumn_change_has_a_25_hour_day() {
     let span = plan.day(date).unwrap();
     assert_eq!(span.start(), instant("2027-10-30T22:00:00Z").unwrap());
     assert_eq!(span.end(), instant("2027-10-31T23:00:00Z").unwrap());
-    assert_eq!(local_starts(&plan, date), json!(["00:30", "02:59", "02:00"]));
-    assert!(plan.visits_on("2027-10-30".parse().unwrap()).unwrap().is_empty());
+    assert_eq!(
+        local_starts(&plan, date),
+        json!(["00:30", "02:59", "02:00"])
+    );
+    assert_eq!(
+        ids(&plan.visits_on("2027-10-30".parse().unwrap()).unwrap()),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
 fn stockholm_spring_change_skips_an_hour() {
     let plan = zoned(
         "Europe/Stockholm",
-        json!([
+        &json!([
             {"id": "a", "place": "x", "start": "2027-03-28T00:59:59Z", "end": "2027-03-28T01:00:00Z"},
             {"id": "b", "place": "x", "start": "2027-03-28T01:00:00Z", "end": "2027-03-28T02:00:00Z"}
         ]),
@@ -259,7 +301,7 @@ fn stockholm_spring_change_skips_an_hour() {
 fn stockholm_autumn_change_repeats_an_hour() {
     let plan = zoned(
         "Europe/Stockholm",
-        json!([
+        &json!([
             {"id": "a", "place": "x", "start": "2027-10-31T00:30:00Z", "end": "2027-10-31T00:45:00Z"},
             {"id": "b", "place": "x", "start": "2027-10-31T01:30:00Z", "end": "2027-10-31T01:45:00Z"},
             {"id": "c", "place": "x", "start": "2027-10-31T22:59:59Z", "end": "2027-10-31T23:00:00Z"},
@@ -267,7 +309,10 @@ fn stockholm_autumn_change_repeats_an_hour() {
         ]),
     );
     let date: Date = "2027-10-31".parse().unwrap();
-    assert_eq!(local_starts(&plan, date), json!(["02:30", "02:30", "23:59"]));
+    assert_eq!(
+        local_starts(&plan, date),
+        json!(["02:30", "02:30", "23:59"])
+    );
     let next = plan.visits_on("2027-11-01".parse().unwrap()).unwrap();
     assert_eq!(ids(&next), ["d"]);
 }
@@ -276,7 +321,7 @@ fn stockholm_autumn_change_repeats_an_hour() {
 fn ordering_is_deterministic_for_equal_starts() {
     let plan = zoned(
         "Europe/Stockholm",
-        json!([
+        &json!([
             {"id": "q", "place": "x", "start": "2027-05-01T10:00:00Z", "end": "2027-05-01T12:00:00Z"},
             {"id": "p", "place": "x", "start": "2027-05-01T10:00:00Z", "end": "2027-05-01T12:00:00Z"},
             {"id": "r", "place": "x", "start": "2027-05-01T10:00:00Z", "end": "2027-05-01T11:00:00Z"}
@@ -291,21 +336,33 @@ fn revalidation_errors_match_the_fixture() {
     let mut moved = fixture()["plan"].clone();
     moved["rev"] = json!(8);
     let moved = Plan::from_value(moved).unwrap();
-    assert_eq!(moved.preview(&command()).unwrap_err().code(), errors["baseChanged"]);
+    assert_eq!(
+        moved.preview(&command()).unwrap_err().code(),
+        errors["baseChanged"]
+    );
 
     let extra = with_proposal(|p| {
         p.insert("note".into(), json!("x"));
     });
-    assert_eq!(Reschedule::from_value(extra).unwrap_err().code(), errors["extraField"]);
+    assert_eq!(
+        Reschedule::from_value(extra).unwrap_err().code(),
+        errors["extraField"]
+    );
 
     let backwards = with_proposal(|p| {
         p.insert("end".into(), json!("2027-03-28T11:00:00Z"));
     });
-    assert_eq!(Reschedule::from_value(backwards).unwrap_err().code(), errors["invalidInterval"]);
+    assert_eq!(
+        Reschedule::from_value(backwards).unwrap_err().code(),
+        errors["invalidInterval"]
+    );
     let empty = with_proposal(|p| {
         p.insert("end".into(), json!("2027-03-28T12:00:00Z"));
     });
-    assert_eq!(Reschedule::from_value(empty).unwrap_err(), Error::InvalidInterval);
+    assert_eq!(
+        Reschedule::from_value(empty).unwrap_err(),
+        Error::InvalidInterval
+    );
 }
 
 #[test]
@@ -330,23 +387,38 @@ fn unsupported_versions_operations_and_fields_are_rejected() {
     let v2 = with_proposal(|p| {
         p.insert("v".into(), json!(2));
     });
-    assert_eq!(Reschedule::from_value(v2).unwrap_err(), Error::UnsupportedVersion);
+    assert_eq!(
+        Reschedule::from_value(v2).unwrap_err(),
+        Error::UnsupportedVersion
+    );
     let op = with_proposal(|p| {
         p.insert("op".into(), json!("delete"));
     });
-    assert_eq!(Reschedule::from_value(op).unwrap_err(), Error::UnsupportedOperation);
+    assert_eq!(
+        Reschedule::from_value(op).unwrap_err(),
+        Error::UnsupportedOperation
+    );
     let missing = with_proposal(|p| {
         p.remove("v");
     });
-    assert_eq!(Reschedule::from_value(missing).unwrap_err(), Error::Malformed);
+    assert_eq!(
+        Reschedule::from_value(missing).unwrap_err(),
+        Error::Malformed
+    );
     let offset = with_proposal(|p| {
         p.insert("start".into(), json!("2027-03-28T14:00:00+02:00"));
     });
-    assert_eq!(Reschedule::from_value(offset).unwrap_err(), Error::InvalidInstant);
+    assert_eq!(
+        Reschedule::from_value(offset).unwrap_err(),
+        Error::InvalidInstant
+    );
     let private = with_proposal(|p| {
         p.insert("busy".into(), json!([]));
     });
-    assert_eq!(Reschedule::from_value(private).unwrap_err(), Error::UnknownField);
+    assert_eq!(
+        Reschedule::from_value(private).unwrap_err(),
+        Error::UnknownField
+    );
 
     let mut plan = fixture()["plan"].clone();
     plan["visits"][0]["owner"] = json!("a");
@@ -365,14 +437,22 @@ fn unsupported_versions_operations_and_fields_are_rejected() {
     assert_eq!(Plan::from_value(plan).unwrap_err(), Error::UnknownVisit);
     let mut plan = fixture()["plan"].clone();
     plan["places"][0]["lat_e6"] = json!(91_000_000);
-    assert_eq!(Plan::from_value(plan).unwrap_err(), Error::InvalidCoordinate);
+    assert_eq!(
+        Plan::from_value(plan).unwrap_err(),
+        Error::InvalidCoordinate
+    );
 }
 
 #[test]
 fn same_place_supports_two_visits_and_two_plans_keep_their_ids() {
     let plan = plan();
-    let square: Vec<_> = plan.visits().into_iter().filter(|v| v.place().as_str() == "s").collect();
-    assert_eq!(square.len(), 2);
+    assert_eq!(
+        plan.visits()
+            .into_iter()
+            .filter(|v| v.place().as_str() == "s")
+            .count(),
+        2
+    );
     let mut twin = fixture()["plan"].clone();
     twin["id"] = json!("p2");
     let twin = Plan::from_value(twin).unwrap();
@@ -416,5 +496,8 @@ fn intervals_are_half_open_and_ordered() {
     assert!(!a.overlaps(&b));
     assert!(!b.overlaps(&a));
     assert!(a.overlaps(&a));
-    assert_eq!(Interval::parse("2027-03-28T10:00:00Z", "2027-03-28T10:00:00Z").unwrap_err(), Error::InvalidInterval);
+    assert_eq!(
+        Interval::parse("2027-03-28T10:00:00Z", "2027-03-28T10:00:00Z").unwrap_err(),
+        Error::InvalidInterval
+    );
 }

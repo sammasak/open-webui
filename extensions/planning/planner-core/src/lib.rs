@@ -241,7 +241,7 @@ impl Visit {
         self.interval
     }
 
-    fn key(&self) -> (Timestamp, Timestamp, &VisitId) {
+    const fn key(&self) -> (Timestamp, Timestamp, &VisitId) {
         (self.interval.start, self.interval.end, &self.id)
     }
 }
@@ -285,7 +285,7 @@ struct WirePlan {
     mentions: Vec<Mention>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
     id: PlanId,
     rev: Revision,
@@ -318,11 +318,10 @@ impl Plan {
     fn from_wire(wire: WirePlan) -> Result<Self, Error> {
         let zone = TimeZone::get(&wire.zone).map_err(|_| Error::UnknownZone)?;
         let places = unique(wire.places.iter().map(|p| &p.id))?;
-        if wire
-            .places
-            .iter()
-            .any(|p| !(-90_000_000..=90_000_000).contains(&p.lat_e6) || !(-180_000_000..=180_000_000).contains(&p.lon_e6))
-        {
+        if wire.places.iter().any(|p| {
+            !(-90_000_000..=90_000_000).contains(&p.lat_e6)
+                || !(-180_000_000..=180_000_000).contains(&p.lon_e6)
+        }) {
             return Err(Error::InvalidCoordinate);
         }
         let visits = wire
@@ -421,19 +420,23 @@ impl Plan {
 
     #[must_use]
     pub fn local_date(&self, at: Timestamp) -> Date {
-        at.to_zoned(self.zone.clone()).date()
+        at.to_zoned_datetime(self.zone.clone()).date()
     }
 
     #[must_use]
     pub fn local_time(&self, at: Timestamp) -> String {
-        at.to_zoned(self.zone.clone()).strftime("%H:%M").to_string()
+        at.to_zoned_datetime(self.zone.clone())
+            .strftime("%H:%M")
+            .to_string()
     }
 
     pub fn day(&self, date: Date) -> Result<Interval, Error> {
-        let start = date.to_zoned(self.zone.clone()).map_err(|_| Error::InvalidInterval)?;
+        let start = date
+            .to_zoned_datetime(self.zone.clone())
+            .map_err(|_| Error::InvalidInterval)?;
         let next = date
             .tomorrow()
-            .and_then(|d| d.to_zoned(self.zone.clone()))
+            .and_then(|d| d.to_zoned_datetime(self.zone.clone()))
             .map_err(|_| Error::InvalidInterval)?;
         Interval::new(start.timestamp(), next.timestamp())
     }
@@ -457,7 +460,11 @@ impl Plan {
 
     pub fn visits_on(&self, date: Date) -> Result<Vec<&Visit>, Error> {
         let day = self.day(date)?;
-        Ok(self.visits().into_iter().filter(|v| v.interval.overlaps(&day)).collect())
+        Ok(self
+            .visits()
+            .into_iter()
+            .filter(|v| v.interval.overlaps(&day))
+            .collect())
     }
 
     pub fn resolve(&self, mention: &MentionId) -> Result<(&Visit, &Place), Error> {
@@ -478,7 +485,10 @@ impl Plan {
         if command.base != self.rev {
             return Err(Error::StaleRevision);
         }
-        let before = self.visit(&command.visit).ok_or(Error::UnknownVisit)?.interval;
+        let before = self
+            .visit(&command.visit)
+            .ok_or(Error::UnknownVisit)?
+            .interval;
         let mut candidate = self.clone();
         for visit in &mut candidate.visits {
             if visit.id == command.visit {
@@ -518,7 +528,9 @@ pub fn pins<'a>(visits: impl IntoIterator<Item = &'a Visit>) -> BTreeMap<PlaceId
     sorted.sort_by(|a, b| a.key().cmp(&b.key()));
     let mut pins: BTreeMap<PlaceId, Vec<VisitId>> = BTreeMap::new();
     for visit in sorted {
-        pins.entry(visit.place.clone()).or_default().push(visit.id.clone());
+        pins.entry(visit.place.clone())
+            .or_default()
+            .push(visit.id.clone());
     }
     pins
 }
@@ -616,7 +628,7 @@ impl Change {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Preview {
     plan: PlanId,
     base: Revision,
@@ -713,7 +725,7 @@ impl Private {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Review {
     shared: Preview,
     private: Private,
