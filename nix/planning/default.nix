@@ -4,6 +4,7 @@
   cargo,
   rustc,
   wasm-bindgen-cli,
+  lld,
   python3Packages,
   runCommand,
   open-webui,
@@ -23,6 +24,7 @@ let
       cargo
       rustc
       wasm-bindgen-cli
+      lld
     ];
     env.PLANNER_BUILD = build;
     buildPhase = ''
