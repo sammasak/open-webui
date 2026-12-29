@@ -22,7 +22,8 @@ li { margin: 2px 0; }
 <script>/*LEAFLET_JS*/</script>
 <script>
 const map = L.map("map", { scrollWheelZoom: false }).setView([48, 10], 4);
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+const tiles = "/*TILES*/";
+if (tiles) L.tileLayer(tiles, {
   maxZoom: 19,
   attribution: "&copy; OpenStreetMap contributors"
 }).addTo(map);
