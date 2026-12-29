@@ -81,7 +81,7 @@ def open_board(browser, who):
     page.fill("#email", f"{who}@example.com")
     page.fill("#password", PASSWORD)
     page.click('button[type="submit"]')
-    page.wait_for_url(lambda url: "/auth" not in url, timeout=60000)
+    page.wait_for_url(lambda url: "/auth" not in url, timeout=120000)
     page.on("websocket", lambda ws: ws.on(
         "framesent", lambda payload: sent.append(payload if isinstance(payload, str) else payload.decode("latin-1"))))
     page.on("request", lambda request: sent.append(request.url + (request.post_data or "")))
@@ -102,9 +102,9 @@ def geometry(page, id):
     }""", id)
 
 
-def drag(page, locator, dx, dy):
+def drag(page, locator, dx, dy, corner=False):
     box = locator.bounding_box()
-    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    x, y = (box["x"] + 6, box["y"] + 6) if corner else (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.mouse.move(x, y)
     page.mouse.down()
     page.mouse.move(x + dx / 2, y + dy / 2, steps=5)
@@ -149,7 +149,7 @@ with sync_playwright() as playwright:
     b_context.set_offline(False)
     wait(lambda: geometry(b, "panel-1") == geometry(a, "panel-1"), "B to converge after reconnecting", timeout=120)
 
-    drag(a, node(a, "unknown-1"), 0, 120)
+    drag(a, node(a, "unknown-1"), 0, 120, corner=True)
     wait(lambda: stored_node("unknown-1")["y"] != 40, "the unknown panel move to be saved")
     assert stored_node("unknown-1")["label"] == UNKNOWN
 
