@@ -1,4 +1,5 @@
 import asyncio
+import json
 
 import httpx
 import pytest
@@ -192,3 +193,17 @@ def test_cache_expires(tmp_path):
     store = Store(str(tmp_path / "maps.db"), ttl=-1)
     store.cache("k", [1])
     assert store.cached("k") is None
+
+
+def test_export_keeps_every_trip_without_inferring_owners(tmp_path):
+    from open_webui_maps.export import export
+
+    store = Store(str(tmp_path / "store.db"))
+    store.save_trip({"name": "Synthetic Trip", "stops": [{"name": "Square", "lat": 39.766, "lon": 2.715}]})
+    store.save_trip({"name": "synthetic trip ", "stops": []})
+    store.save_trip({"name": "Other", "stops": []})
+    out = export(str(tmp_path / "store.db"))
+    assert out["format"] == "open-webui-maps-trips" and out["version"] == 1
+    assert [t["key"] for t in out["trips"]] == ["other", "synthetic trip"]
+    assert all(set(t) == {"key", "saved_at", "body"} for t in out["trips"])
+    assert "owner" not in json.dumps(out)

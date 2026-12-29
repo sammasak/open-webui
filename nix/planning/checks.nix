@@ -94,6 +94,49 @@ assert lib.assertMsg
         mkdir -p "$HOME" $out
         python3 -I ${./parity.py} ${web} ${fixture} ${build} $out
       '';
+  plans =
+    let
+      py =
+        p:
+        pkgs.python3.withPackages (ps: [
+          (ps.toPythonModule p)
+          ps.pytest
+        ]);
+      test = "${../plans}/test_plans.py";
+      code = map (f: "${enabled.src}/backend/open_webui/${f}") [
+        "utils/plans.py"
+        "routers/plans.py"
+        "utils/fork.py"
+      ];
+      site = "${enabled}/${pkgs.python3.sitePackages}/open_webui";
+    in
+    pkgs.runCommand "open-webui-plans"
+      {
+        nativeBuildInputs = [ pkgs.ruff ];
+        PLANS_FIXTURE = fixture;
+        PLANS_BASE_PYTHON = "${py base}/bin/python3";
+      }
+      ''
+        ruff check --isolated --no-cache --select E4,E7,E9,F,B ${../plans} ${toString code}
+        ruff format --check --no-cache --config ${enabled.src}/pyproject.toml ${toString code}
+        export HOME="$TMPDIR/home" PYTHONDONTWRITEBYTECODE=1
+        mkdir -p "$HOME" $out
+        PLANS_WORK="$TMPDIR/run" ${py enabled}/bin/python3 -m pytest -p no:cacheprovider -q ${test} \
+          > $out/pytest.log 2>&1 || { cat $out/pytest.log; tail -c 4000 "$TMPDIR"/run/*/serve.log; exit 1; }
+        tail -n 3 $out/pytest.log
+        mkdir "$TMPDIR/seed"
+        cp -r ${site} "$TMPDIR/seed/"
+        chmod -R u+w "$TMPDIR/seed"
+        substituteInPlace "$TMPDIR/seed/open_webui/utils/plans.py" \
+          --replace-fail "if permission == 'write' and not await" "if False and not await"
+        if PYTHONPATH="$TMPDIR/seed" PLANS_WORK="$TMPDIR/seed-run" ${py enabled}/bin/python3 -m pytest \
+          -p no:cacheprovider -q -k "access_matrix and (rename or command)" ${test} > $out/seed.log 2>&1; then
+          cat $out/seed.log; echo "the tests pass with the write check removed"; exit 1
+        fi
+        grep -q "2 failed" $out/seed.log && grep -q "assert 200 == 403" $out/seed.log \
+          || { cat $out/seed.log; exit 1; }
+        grep -E "^FAILED" $out/seed.log | sort -u
+      '';
   planning-vm = pkgs.testers.runNixOSTest {
     name = "open-webui-planning";
     nodes.machine = {
