@@ -154,7 +154,7 @@ assert lib.assertMsg (evaluates
           "assert 0 != 0"
         seed router "if path.endswith('/configs/router_models'):" "if False:" router "declared record changed"
         seed grants "await AccessGrants.set_access_grants('model', id, form.access_grants)" "pass" \
-          "apply_twice or rename" "assert [('anyone', '*', 'read')] == [('group', 'synthetic-group', 'read')]"
+          "apply_twice or rename" "diff: ('anyone', '*', 'read') != ('group', 'synthetic-group', 'read')"
       '';
   upstream-delta =
     pkgs.runCommand "open-webui-upstream-delta"
