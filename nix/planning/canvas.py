@@ -78,6 +78,9 @@ def leaks():
 def open_board(browser, who):
     context = browser.new_context(viewport={"width": 1280, "height": 900})
     page = context.new_page()
+    console = []
+    page.on("console", lambda message: console.append(f"{message.type}: {message.text[:300]}"))
+    page.on("pageerror", lambda error: console.append(f"pageerror: {str(error)[:300]}"))
     page.goto(f"{origin}/auth", wait_until="networkidle")
     for _ in range(6):
         page.fill("#email", f"{who}@example.com")
@@ -89,7 +92,8 @@ def open_board(browser, who):
         except PlaywrightTimeout:
             continue
     else:
-        raise AssertionError(f"{who} could not sign in")
+        raise AssertionError(f"{who} could not sign in at {page.url}:\n" + "\n".join(console[-30:])
+                             + "\n" + page.content()[:3000])
     page.on("websocket", lambda ws: ws.on(
         "framesent", lambda payload: sent.append(payload if isinstance(payload, str) else payload.decode("latin-1"))))
     page.on("request", lambda request: sent.append(request.url + (request.post_data or "")))

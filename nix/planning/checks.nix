@@ -152,6 +152,7 @@ assert lib.assertMsg
       {
         PLANS_FIXTURE = fixture;
         PLANS_TESTS = ../plans;
+        FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; };
         PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.browsers;
         PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
       }
