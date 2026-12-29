@@ -99,7 +99,7 @@ in
         (lib.mkIf (models != null) {
           ExecStartPre = "${
             lib.optionalString (out.credentials != [ ]) "${credentials} "
-          }${python.interpreter} -m open_webui.utils.managed_models apply";
+          }${pkgs.coreutils}/bin/env FRONTEND_BUILD_DIR=${cfg.package.frontend}/share/open-webui ${python.interpreter} -m open_webui.utils.managed_models apply";
         })
       ];
     };
