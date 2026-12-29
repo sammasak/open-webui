@@ -1,7 +1,9 @@
 import argparse
+import json
 from importlib.resources import files
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from mcp.server.apps import Apps, ResourceCsp
 from mcp.server.mcpserver import MCPServer
@@ -11,7 +13,7 @@ from pydantic import BaseModel, Field
 from open_webui_maps.osm import Osm, Store
 
 APP_URI = "ui://maps/map.html"
-TILES = "https://tile.openstreetmap.org"
+OFF = "Maps is not configured: no geocoding provider is set, so no place was looked up and nothing left the server."
 
 
 class Stop(BaseModel):
@@ -20,11 +22,12 @@ class Stop(BaseModel):
     note: str = Field(default="", description="What to do there, opening hours, bookings")
 
 
-def page(leaflet: Path) -> str:
+def page(leaflet: Path, tiles: str | None = None) -> str:
     template = files("open_webui_maps").joinpath("map.html").read_text()
     js = (leaflet / "leaflet.js").read_text()
-    if "</script" in js.lower():
-        raise ValueError("leaflet.js cannot be inlined")
+    if "</script" in js.lower() or "<" in (tiles or ""):
+        raise ValueError("leaflet.js or the tile URL cannot be inlined")
+    template = template.replace('"/*TILES*/"', json.dumps(tiles or ""))
     return template.replace("/*LEAFLET_CSS*/", (leaflet / "leaflet.css").read_text()).replace("/*LEAFLET_JS*/", js)
 
 
@@ -57,7 +60,7 @@ def shown(text: str, title: str, points: list[dict], route: dict | None = None) 
     )
 
 
-def build_server(osm: Osm, store: Store, html: str) -> MCPServer:
+def build_server(osm: Osm, store: Store, html: str, tiles: str | None = None) -> MCPServer:
     apps = Apps()
 
     @apps.tool(
@@ -69,6 +72,8 @@ def build_server(osm: Osm, store: Store, html: str) -> MCPServer:
         ),
     )
     async def plan_trip(trip: str, stops: list[Stop], mode: Literal["car", "bike", "foot"] = "car") -> CallToolResult:
+        if osm.geocoder is None:
+            return shown(OFF, trip, [])
         resolved = []
         for stop in stops:
             found = await osm.search(stop.place)
@@ -88,6 +93,8 @@ def build_server(osm: Osm, store: Store, html: str) -> MCPServer:
         description="Search places (sights, hotels, restaurants, towns) by name, optionally near a place; shows them as pins.",
     )
     async def search_places(query: str, near: str | None = None, limit: Annotated[int, Field(ge=1, le=10)] = 5) -> CallToolResult:
+        if osm.geocoder is None:
+            return shown(OFF, query, [])
         viewbox = None
         if near:
             centre = await osm.search(near)
@@ -111,7 +118,9 @@ def build_server(osm: Osm, store: Store, html: str) -> MCPServer:
             return shown(f"No trip named '{trip}'. Saved trips: {', '.join(store.trips()) or 'none'}", trip, [])
         return shown(describe(plan), plan["name"], pins(plan["stops"]), plan.get("route"))
 
-    apps.add_html_resource(APP_URI, html, title="Map", csp=ResourceCsp(resource_domains=[TILES]))
+    origin = urlsplit(tiles or "")
+    domains = [f"{origin.scheme}://{origin.netloc}"] if tiles else []
+    apps.add_html_resource(APP_URI, html, title="Map", csp=ResourceCsp(resource_domains=domains))
     return MCPServer("maps", extensions=[apps])
 
 
@@ -120,7 +129,11 @@ def main() -> None:
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--db", required=True)
     parser.add_argument("--leaflet", type=Path, required=True)
+    parser.add_argument("--geocoder", help="Nominatim-compatible base URL; unset: no place search, the default")
+    parser.add_argument("--router", help="OSRM-compatible base URL; unset: no routes, the default")
+    parser.add_argument("--tiles", help="tile URL template with {z}/{x}/{y}; unset: no tiles, the default")
     args = parser.parse_args()
     store = Store(args.db)
-    server = build_server(Osm(store), store, page(args.leaflet))
+    osm = Osm(store, geocoder=args.geocoder, router=args.router)
+    server = build_server(osm, store, page(args.leaflet, args.tiles), args.tiles)
     server.run("streamable-http", host="127.0.0.1", port=args.port, stateless_http=True, json_response=True)

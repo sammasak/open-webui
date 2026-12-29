@@ -6,9 +6,6 @@ from collections.abc import Awaitable, Callable
 
 import httpx
 
-NOMINATIM = "https://nominatim.openstreetmap.org"
-ROUTER = "https://routing.openstreetmap.de"
-EGRESS = frozenset({"nominatim.openstreetmap.org", "routing.openstreetmap.de"})
 USER_AGENT = "open-webui-maps/0.1 (+https://github.com/sammasak/open-webui)"
 PROFILES = {"car": "routed-car", "bike": "routed-bike", "foot": "routed-foot"}
 
@@ -76,12 +73,22 @@ class Store:
 
 
 class Osm:
-    def __init__(self, store: Store, transport: httpx.AsyncBaseTransport | None = None, limiter=None):
+    def __init__(
+        self,
+        store: Store,
+        geocoder: str | None = None,
+        router: str | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
+        limiter=None,
+    ):
         self.store = store
+        self.geocoder = geocoder and geocoder.rstrip("/")
+        self.router = router and router.rstrip("/")
+        self.egress = frozenset(httpx.URL(u).host for u in (self.geocoder, self.router) if u)
         self.http = httpx.AsyncClient(
             transport=transport, headers={"User-Agent": USER_AGENT}, timeout=20, follow_redirects=False
         )
-        self.limits = {host: limiter or Limiter(1.0) for host in EGRESS}
+        self.limits = {host: limiter or Limiter(1.0) for host in self.egress}
 
     async def get(self, url: str, params: dict):
         key = url + "?" + json.dumps(params, sort_keys=True)
@@ -89,7 +96,7 @@ class Osm:
         if hit is not None:
             return hit
         host = httpx.URL(url).host
-        if host not in EGRESS:
+        if host not in self.egress:
             raise ValueError(f"egress to {host} is not allowed")
         async with self.limits[host]:
             response = await self.http.get(url, params=params)
@@ -107,7 +114,9 @@ class Osm:
         params = {"q": query, "format": "jsonv2", "limit": limit, "addressdetails": 0}
         if viewbox:
             params |= {"viewbox": ",".join(f"{v:.5f}" for v in viewbox), "bounded": 1}
-        rows = await self.get(f"{NOMINATIM}/search", params)
+        if self.geocoder is None:
+            raise ValueError("no geocoding provider is configured")
+        rows = await self.get(f"{self.geocoder}/search", params)
         return [
             {
                 "name": r.get("name") or r["display_name"].split(",")[0],
@@ -120,9 +129,11 @@ class Osm:
         ]
 
     async def route(self, points: list[dict], mode: str) -> dict:
+        if self.router is None:
+            raise ValueError("no routing provider is configured")
         coords = ";".join(f"{p['lon']:.6f},{p['lat']:.6f}" for p in points)
         body = await self.get(
-            f"{ROUTER}/{PROFILES[mode]}/route/v1/driving/{coords}",
+            f"{self.router}/{PROFILES[mode]}/route/v1/driving/{coords}",
             {"overview": "simplified", "geometries": "polyline", "steps": "false"},
         )
         if body.get("code") != "Ok" or not body.get("routes"):

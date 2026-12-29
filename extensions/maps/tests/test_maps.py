@@ -4,8 +4,12 @@ import json
 import httpx
 import pytest
 
-from open_webui_maps.osm import EGRESS, USER_AGENT, Limiter, Osm, Store
-from open_webui_maps.server import APP_URI, build_server, page
+from open_webui_maps.osm import USER_AGENT, Limiter, Osm, Store
+from open_webui_maps.server import APP_URI, OFF, build_server, page
+
+GEOCODER = "https://geocoder.test"
+ROUTER = "https://router.test/"
+TILES = "https://tiles.test/{z}/{x}/{y}.png"
 
 PLACES = {
     "Louvre, Paris": (48.8606, 2.3376),
@@ -20,9 +24,9 @@ class Upstream:
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.calls.append(request)
-        assert request.url.host in EGRESS
+        assert request.url.host in {"geocoder.test", "router.test"}
         assert request.headers["user-agent"] == USER_AGENT
-        if request.url.host == "nominatim.openstreetmap.org":
+        if request.url.host == "geocoder.test":
             q = request.url.params["q"]
             if q not in PLACES:
                 return httpx.Response(200, json=[])
@@ -59,8 +63,8 @@ class Instant:
 def world(tmp_path):
     store = Store(str(tmp_path / "maps.db"))
     upstream = Upstream()
-    osm = Osm(store, transport=httpx.MockTransport(upstream), limiter=Instant())
-    return build_server(osm, store, "<html>map</html>"), upstream
+    osm = Osm(store, GEOCODER, ROUTER, transport=httpx.MockTransport(upstream), limiter=Instant())
+    return build_server(osm, store, "<html>map</html>", TILES), upstream
 
 
 def call(server, name, args):
@@ -122,7 +126,7 @@ def test_tools_open_the_map_app_with_tile_csp(world):
     resources = asyncio.run(server.list_resources())
     app = next(r for r in resources if str(r.uri) == APP_URI)
     assert app.mime_type == "text/html;profile=mcp-app"
-    assert app.meta["ui"]["csp"] == {"resourceDomains": ["https://tile.openstreetmap.org"]}
+    assert app.meta["ui"]["csp"] == {"resourceDomains": ["https://tiles.test"]}
 
 
 def test_egress_outside_the_allowlist_is_refused(tmp_path):
@@ -156,6 +160,8 @@ def test_page_inlines_leaflet(tmp_path):
     (tmp_path / "leaflet.css").write_text(".leaflet{}")
     html = page(tmp_path)
     assert "window.L={};" in html and ".leaflet{}" in html and "/*LEAFLET" not in html
+    assert 'const tiles = "";' in html and "/*TILES*/" not in html
+    assert f"const tiles = {json.dumps(TILES)};" in page(tmp_path, TILES)
     (tmp_path / "leaflet.js").write_text("x='</script>'")
     with pytest.raises(ValueError):
         page(tmp_path)
@@ -178,14 +184,14 @@ def test_cancelled_wait_releases_the_limiter():
 
 def test_router_error_keeps_the_trip(tmp_path):
     def upstream(request):
-        if request.url.host == "routing.openstreetmap.de":
+        if request.url.host == "router.test":
             return httpx.Response(400, json={"code": "NoRoute", "message": "Impossible route"})
         return Upstream()(request)
 
     store = Store(str(tmp_path / "maps.db"))
-    server = build_server(Osm(store, transport=httpx.MockTransport(upstream), limiter=Instant()), store, "")
+    server = build_server(Osm(store, GEOCODER, ROUTER, transport=httpx.MockTransport(upstream), limiter=Instant()), store, "")
     result = call(server, "plan_trip", {"trip": "Island", "stops": [{"place": "Louvre, Paris"}, {"place": "Versailles"}]})
-    assert "No route: routing.openstreetmap.de answered 400 NoRoute" in result.content[0].text
+    assert "No route: router.test answered 400 NoRoute" in result.content[0].text
     assert store.trip("island")["error"]
 
 
@@ -207,3 +213,25 @@ def test_export_keeps_every_trip_without_inferring_owners(tmp_path):
     assert [t["key"] for t in out["trips"]] == ["other", "synthetic trip"]
     assert all(set(t) == {"key", "saved_at", "body"} for t in out["trips"])
     assert "owner" not in json.dumps(out)
+
+
+def test_public_providers_are_off_by_default(tmp_path):
+    upstream = Upstream()
+    store = Store(str(tmp_path / "maps.db"))
+    server = build_server(Osm(store, transport=httpx.MockTransport(upstream)), store, "")
+    stops = [{"place": "Louvre, Paris"}, {"place": "Versailles"}]
+    for name, args in [("plan_trip", {"trip": "Paris", "stops": stops}), ("search_places", {"query": "Louvre, Paris"})]:
+        result = call(server, name, args)
+        assert result.content[0].text == OFF and result.meta["map"]["pins"] == []
+    assert upstream.calls == [] and store.trips() == []
+    app = next(r for r in asyncio.run(server.list_resources()) if str(r.uri) == APP_URI)
+    assert not app.meta["ui"].get("csp", {}).get("resourceDomains")
+
+
+def test_geocoder_without_router_routes_nothing(tmp_path):
+    upstream = Upstream()
+    store = Store(str(tmp_path / "maps.db"))
+    server = build_server(Osm(store, GEOCODER, transport=httpx.MockTransport(upstream), limiter=Instant()), store, "")
+    result = call(server, "plan_trip", {"trip": "Paris", "stops": [{"place": "Louvre, Paris"}, {"place": "Versailles"}]})
+    assert "No route: no routing provider is configured" in result.content[0].text
+    assert {c.url.host for c in upstream.calls} == {"geocoder.test"}

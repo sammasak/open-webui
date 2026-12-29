@@ -15,6 +15,8 @@ let
         ];
         web.search.engine = "searxng";
         automations.code_timeout = 45;
+        tools.sandbox.enable = true;
+        tools.sandbox.engine = "monty";
       };
       secretFiles.audio.stt.deepgram.api_key = "/run/keys/deepgram";
     };

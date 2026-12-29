@@ -8,6 +8,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import uuid
 from pathlib import Path
 
 import pytest
@@ -295,12 +296,18 @@ def test_concurrent_commands_apply_exactly_once(server):
     assert moved["start"] == f"2027-03-28T1{won[0]}:00:00Z"
 
 
+def page_create():
+    return {"action": "create", "new_id": str(uuid.uuid4()), "title": "Injected", "revision": 0}
+
+
 def test_native_note_writes_to_a_plan_are_refused(server):
     id = server.plan()["id"]
     server.share(id)
     busy = {"busy": [{"start": MARKER, "end": "2027-03-28T09:45:00Z"}]}
     for who in ("editor", "admin", "owner"):
         status, out = server.call(who, "POST", f"/api/v1/notes/{id}/update", {"data": busy})
+        assert (status, out["detail"]) == (403, "plan_note_read_only"), (who, out)
+        status, out = server.call(who, "POST", f"/api/v1/notes/{id}/pages/update", page_create())
         assert (status, out["detail"]) == (403, "plan_note_read_only"), (who, out)
         status, out = server.call(who, "POST", f"/api/v1/notes/{id}/history/any/restore")
         assert status == 403, (who, out)
@@ -310,6 +317,7 @@ def test_native_note_writes_to_a_plan_are_refused(server):
     assert MARKER.encode() not in server.stored_bytes()
     note = server.ok("owner", "POST", "/api/v1/notes/create", {"title": "Plain note", "data": {}})
     assert server.call("owner", "POST", f"/api/v1/notes/{note['id']}/update", {"title": "Still plain"})[0] == 200
+    assert server.call("owner", "POST", f"/api/v1/notes/{note['id']}/pages/update", page_create())[0] == 200
 
 
 def test_one_broken_plan_does_not_break_the_list(server):

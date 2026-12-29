@@ -157,6 +157,8 @@ def kind(node: ast.AST) -> str:
             return "json"
         if env_call(node):
             return "str"
+        if isinstance(node.func, ast.Attribute) and node.func.attr in ("lower", "upper", "strip"):
+            return "str" if kind(node.func.value) == "str" else "unknown"
     if isinstance(node, ast.Constant):
         return type(node.value).__name__
     return "unknown"
