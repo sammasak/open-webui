@@ -16,9 +16,8 @@ const show = (text) => {
 };
 
 const fetchPlan = async () => {
-  const token = localStorage.getItem("token");
   const response = await fetch(`/api/v1/plans/${encodeURIComponent(planId)}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    credentials: "same-origin",
     cache: "no-store",
   });
   return response.ok ? response.json() : null;

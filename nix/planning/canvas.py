@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0, os.environ["PLANS_TESTS"])
 
 from playwright.sync_api import expect, sync_playwright
-from test_plans import Server
+from test_plans import PASSWORD, Server
 
 enabled_frontend, base_python, base_frontend, out = sys.argv[1], sys.argv[2], sys.argv[3], Path(sys.argv[4])
 CANARY = "visit-canary-7f3a"
@@ -76,8 +76,12 @@ def leaks():
 
 def open_board(browser, who):
     context = browser.new_context(viewport={"width": 1280, "height": 900})
-    context.add_init_script(f"localStorage.setItem('token', {json.dumps(server.tokens[who])})")
     page = context.new_page()
+    page.goto(f"{origin}/auth")
+    page.fill("#email", f"{who}@example.com")
+    page.fill("#password", PASSWORD)
+    page.click('button[type="submit"]')
+    page.wait_for_url(lambda url: "/auth" not in url, timeout=60000)
     page.on("websocket", lambda ws: ws.on(
         "framesent", lambda payload: sent.append(payload if isinstance(payload, str) else payload.decode("latin-1"))))
     page.on("request", lambda request: sent.append(request.url + (request.post_data or "")))
@@ -165,8 +169,8 @@ with sync_playwright() as playwright:
 document.addEventListener("click", (event) => {{
   const item = event.target.closest("li[data-visit]");
   if (!item) return;
-  fetch("/api/v1/canvases/{board}/update", {{method: "POST", headers: {{"Content-Type": "application/json",
-    Authorization: `Bearer ${{localStorage.getItem("token")}}`}}, body: JSON.stringify({{title: `focus ${{item.dataset.visit}}`}})}});
+  fetch("/api/v1/canvases/{board}/update", {{method: "POST", credentials: "same-origin",
+    headers: {{"Content-Type": "application/json"}}, body: JSON.stringify({{title: `focus ${{item.dataset.visit}}`}})}});
 }});
 """))
     page.reload()
