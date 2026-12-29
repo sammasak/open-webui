@@ -220,7 +220,10 @@ fn validate_returns_the_canonical_plan_and_refuses_extras() {
     assert_eq!(reply["plan"], expected);
     let mut bad = f["plan"].clone();
     bad["visits"][0]["busy"] = json!([]);
-    assert_eq!(code(&ask(&json!({"protocol": 1, "op": "validate", "plan": bad}))), "unknown_field");
+    assert_eq!(
+        code(&ask(&json!({"protocol": 1, "op": "validate", "plan": bad}))),
+        "unknown_field"
+    );
     let with_day = json!({"protocol": 1, "op": "validate", "plan": f["plan"], "day": f["day"]});
     assert_eq!(code(&ask(&with_day)), "unknown_field");
 }

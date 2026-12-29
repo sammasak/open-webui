@@ -278,6 +278,6 @@ def test_base_package_has_no_plan_routes():
         base.users()
         status, _ = base.call("owner", "POST", "/api/v1/plans/create", {"title": "x", **document()})
         assert status in (404, 405), status
-        assert base.call("owner", "GET", "/api/v1/models/")[0] == 200
+        assert base.call("admin", "GET", "/api/v1/models/base")[0] == 200
     finally:
         base.stop()
