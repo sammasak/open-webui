@@ -1,0 +1,15 @@
+[package]
+name = "planner-web"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+planner-core.workspace = true
+wasm-bindgen.workspace = true
+
+[lints]
+workspace = true

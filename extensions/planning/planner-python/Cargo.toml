@@ -1,0 +1,16 @@
+[package]
+name = "planner-python"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+planner-core.workspace = true
+pyo3.workspace = true
+
+[lints]
+workspace = true

@@ -79,11 +79,24 @@ assert lib.assertMsg (evaluates
     version = "0.1.0";
     src = ../extensions/planning;
     cargoLock.lockFile = ../extensions/planning/Cargo.lock;
+    cargoBuildFlags = [
+      "-p"
+      "planner-core"
+    ];
     cargoTestFlags = [
       "--locked"
       "-p"
       "planner-core"
     ];
+    nativeBuildInputs = [
+      pkgs.clippy
+      pkgs.rustfmt
+      pkgs.python3
+    ];
+    postCheck = ''
+      cargo fmt --all --check
+      cargo clippy --offline --locked --workspace --all-targets --profile clippy -- -D warnings
+    '';
     installPhase = "touch $out";
   };
   settings-registry =
