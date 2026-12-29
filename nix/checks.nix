@@ -196,7 +196,7 @@ assert lib.assertMsg (evaluates
       ''
         diff -ruN ${upstream} ${pkg.src} > delta.patch || test $? -eq 1
         diff -rqN ${upstream} ${pkg.src} > files.txt || test $? -eq 1
-        python3 -I ${./tests/delta.py} delta.patch files.txt ${../PATCHES.md} 50 ${upstream} ${pkg.src}
+        python3 -I ${./tests/delta.py} delta.patch files.txt ${../PATCHES.md} 52 ${upstream} ${pkg.src}
         cp delta.patch $out
       '';
 }

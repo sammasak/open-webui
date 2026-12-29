@@ -35,7 +35,7 @@ let
     '';
     installPhase = ''
       runHook preInstall
-      install -Dm644 -t $out dist/planner_web.js dist/planner_web_bg.wasm planner-web/js/worker.js planner-web/js/planner.js
+      install -Dm644 -t $out dist/planner_web.js dist/planner_web_bg.wasm planner-web/js/worker.js planner-web/js/planner.js planner-web/js/panel.html planner-web/js/panel.js
       printf '{"build":"%s","protocol":1}\n' ${build} > $out/build.json
       runHook postInstall
     '';

@@ -69,7 +69,7 @@
 	import type { CommentsRequest } from '$lib/components/comments/CommentsPanel.svelte';
 	import ArrowUturnLeft from '$lib/components/icons/ArrowUturnLeft.svelte';
 	import ArrowUturnRight from '$lib/components/icons/ArrowUturnRight.svelte';
-	import CanvasShapeNode from './CanvasShapeNode.svelte';
+	import CanvasShapeNode from './CanvasPanelNode.svelte';
 	import CanvasGroupNode from './CanvasGroupNode.svelte';
 	import CanvasInkNode from './CanvasInkNode.svelte';
 	import CanvasFileNode from './CanvasFileNode.svelte';
