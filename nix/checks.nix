@@ -118,7 +118,7 @@ assert lib.assertMsg (evaluates
   managed-config =
     let
       test = "${./managed}/test_managed_config.py";
-      seeded = "-k 'admin_form_change_refused and ENABLE_TOOL_SANDBOX or admin_form_mixed or import_mixed and ldap'";
+      seeded = "-k 'admin_form_change_refused and ENABLE_TOOL_SANDBOX or admin_form_mixed or import_mixed and ldap or sandbox_engine_null'";
     in
     pkgs.runCommand "open-webui-managed-config"
       {
@@ -140,7 +140,7 @@ assert lib.assertMsg (evaluates
           -p no:cacheprovider -q ${seeded} ${test} > $out/seed.log 2>&1; then
           cat $out/seed.log; echo "the tests pass with the guard removed"; exit 1
         fi
-        grep -q "3 failed" $out/seed.log && grep -q "assert 200 == 403" $out/seed.log \
+        grep -q "4 failed" $out/seed.log && grep -q "assert 200 == 403" $out/seed.log \
           || { cat $out/seed.log; exit 1; }
         grep -E "^(FAILED|E  +assert 200 == 403)" $out/seed.log | sort -u
       '';

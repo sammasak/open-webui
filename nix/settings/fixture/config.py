@@ -21,6 +21,7 @@ MAXC = os.getenv('MAXC', '4')
 MAXC = int(MAXC) if MAXC else None
 if ENABLE_SIGNUP:
     parsed = os.getenv('LEAKED_PARSED', '')
+ENGINE = os.getenv('SANDBOX_ENGINE', 'Alpha').lower()
 CONF = {}
 if TIMEOUT:
     parsed = os.getenv('CONF_JSON', '')
@@ -37,5 +38,6 @@ DEFAULT_CONFIG = {
     'openai.keys': KEYS,
     'x.max': MAXC,
     'x.conf': CONF,
+    'x.engine': ENGINE,
     'user.permissions': USER_PERMISSIONS,
 }

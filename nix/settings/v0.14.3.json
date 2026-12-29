@@ -6,7 +6,7 @@
   "default_config": 490,
   "nested_leaves": 79,
   "without_env": 10,
-  "untyped": 7,
+  "untyped": 4,
   "distinct_literal_env_names": 1042,
   "unit_hints": 18
  },
@@ -24,12 +24,9 @@
  ],
  "untyped": [
   "audio.realtime.input_params",
-  "auth.reauthentication_max_age",
   "chat.context_compaction.retention_percentage",
   "oauth.group_default_share",
-  "rag.content_extraction_engine",
-  "rag.full_context_char_threshold",
-  "tools.sandbox.engine"
+  "rag.full_context_char_threshold"
  ],
  "units": [
   "auth.jwt_expiry",
@@ -1618,7 +1615,7 @@
    "default": "False"
   },
   "auth.reauthentication_max_age": {
-   "type": "unknown",
+   "type": "str",
    "env": [
     "REAUTHENTICATION_MAX_AGE"
    ],
@@ -3699,7 +3696,7 @@
    "separator": ","
   },
   "rag.content_extraction_engine": {
-   "type": "unknown",
+   "type": "str",
    "env": [
     "CONTENT_EXTRACTION_ENGINE"
    ],
@@ -4870,7 +4867,7 @@
    "default": "False"
   },
   "tools.sandbox.engine": {
-   "type": "unknown",
+   "type": "str",
    "env": [
     "TOOL_SANDBOX_ENGINE"
    ],

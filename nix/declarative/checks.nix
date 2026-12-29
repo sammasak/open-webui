@@ -70,6 +70,8 @@ let
     USER_PERMISSIONS_CHAT_FILE_UPLOAD = "False";
     WEB_SEARCH_ENGINE = "searxng";
     AUTOMATION_CODE_TIMEOUT = "45";
+    ENABLE_TOOL_SANDBOX = "True";
+    TOOL_SANDBOX_ENGINE = "monty";
     TOOL_SERVER_CONNECTIONS = ''[{"type":"mcp","url":"http://127.0.0.1:8099/mcp"}]'';
   };
 in
@@ -86,6 +88,8 @@ assert lib.assertMsg (
     "calendar.publishing.enable"
     "ldap.enable"
     "tool_server.connections"
+    "tools.sandbox.enable"
+    "tools.sandbox.engine"
     "user.permissions"
     "web.search.engine"
   ]
