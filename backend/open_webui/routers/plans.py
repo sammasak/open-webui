@@ -1,11 +1,16 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException
 from open_webui.internal.db import get_async_session
+from open_webui.models.users import UserModel
 from open_webui.utils import plans
 from open_webui.utils.auth import get_verified_user
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
+User = Annotated[UserModel, Depends(get_verified_user)]
+Db = Annotated[AsyncSession, Depends(get_async_session)]
 
 
 class Form(BaseModel):
@@ -39,19 +44,19 @@ async def run(call):
 
 
 @router.post('/create')
-async def create_plan(form: CreateForm, user=Depends(get_verified_user), db: AsyncSession = Depends(get_async_session)):
+async def create_plan(form: CreateForm, user: User, db: Db):
     document = form.model_dump(include={'zone', 'places', 'visits', 'mentions'})
     meta = {'origin_chat_id': form.origin_chat_id} if form.origin_chat_id else {}
     return await run(plans.create(user.id, form.title, document, folder_id=form.folder_id, meta=meta, db=db))
 
 
 @router.get('/')
-async def list_plans(user=Depends(get_verified_user), db: AsyncSession = Depends(get_async_session)):
+async def list_plans(user: User, db: Db):
     return await run(plans.listing(user.id, db))
 
 
 @router.get('/{id}')
-async def get_plan(id: str, user=Depends(get_verified_user), db: AsyncSession = Depends(get_async_session)):
+async def get_plan(id: str, user: User, db: Db):
     async def read():
         return plans.view(await plans.load(id, user.id, 'read', db))
 
@@ -59,19 +64,15 @@ async def get_plan(id: str, user=Depends(get_verified_user), db: AsyncSession = 
 
 
 @router.post('/{id}/rename')
-async def rename_plan(
-    id: str, form: RenameForm, user=Depends(get_verified_user), db: AsyncSession = Depends(get_async_session)
-):
+async def rename_plan(id: str, form: RenameForm, user: User, db: Db):
     return await run(plans.rename(id, user.id, form.title, db))
 
 
 @router.post('/{id}/commands')
-async def apply_command(
-    id: str, form: CommandForm, user=Depends(get_verified_user), db: AsyncSession = Depends(get_async_session)
-):
+async def apply_command(id: str, form: CommandForm, user: User, db: Db):
     return await run(plans.apply(id, user.id, form.id, form.command, db))
 
 
 @router.delete('/{id}')
-async def delete_plan(id: str, user=Depends(get_verified_user), db: AsyncSession = Depends(get_async_session)):
+async def delete_plan(id: str, user: User, db: Db):
     return await run(plans.remove(id, user.id, db))
