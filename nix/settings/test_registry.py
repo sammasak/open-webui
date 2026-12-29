@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory() as d:
     s = reg["settings"]
     check("keys", sorted(s), sorted(["ui.name", "auth.signup", "net.timeout", "file.max_size", "tool_server.connections",
                                       "openai.api_key", "ui.prompt_suggestions", "user.permissions",
-                                      "openai.keys", "x.max", "x.conf"]))
+                                      "openai.keys", "x.max", "x.conf", "x.engine"]))
     check("constant key resolves through env.py", s["ui.name"]["env"], ["WEBUI_NAME"])
     check("bool", s["auth.signup"]["type"], "bool")
     check("default", s["auth.signup"]["default"], "True")
@@ -50,6 +50,7 @@ with tempfile.TemporaryDirectory() as d:
           (["KEYS"], ";"))
     check("alias defaults kept", s["openai.api_key"].get("defaults"), [""])
     check("re-read keeps one default", (s["x.max"]["type"], s["x.max"].get("default")), ("int", "4"))
+    check("lowered env string is a str", (s["x.engine"]["type"], s["x.engine"].get("default")), ("str", "Alpha"))
     check("temp name stays in its block", s["x.conf"]["env"], ["CONF_JSON"])
     check("nested permission expanded", reg["nested"]["user.permissions.chat.delete"]["env"],
           ["USER_PERMISSIONS_CHAT_DELETE"])

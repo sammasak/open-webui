@@ -251,6 +251,24 @@ def test_import_unchanged_echo_passes(server, key):
     assert server.effective()[key] == server.initial[key]
 
 
+def test_import_sandbox_engine_null_refused(server):
+    refused(server, "POST", "/api/v1/configs/import", {"config": {"tools.sandbox.engine": None}},
+            "tools.sandbox.engine")
+    echo = {key: server.initial[key] for key in ("tools.sandbox.enable", "tools.sandbox.engine")}
+    server.ok("POST", "/api/v1/configs/import", {"config": echo})
+    assert {key: server.effective()[key] for key in echo} == {"tools.sandbox.enable": True,
+                                                             "tools.sandbox.engine": "monty"}
+
+
+@pytest.mark.parametrize("engine", ["synthetic-engine", ""])
+def test_admin_form_sandbox_engine_unchanged(server, engine):
+    form = server.ok("GET", "/api/v1/auths/admin/config")
+    form["TOOL_SANDBOX_ENGINE"] = engine
+    assert server.ok("POST", "/api/v1/auths/admin/config", form)["TOOL_SANDBOX_ENGINE"] == "monty"
+    assert server.effective()["tools.sandbox.engine"] == "monty"
+    assert "tools.sandbox.engine" not in server.rows()
+
+
 @pytest.mark.parametrize("field", sorted(ADMIN_FORM))
 def test_admin_form_change_refused(server, field):
     form = server.ok("GET", "/api/v1/auths/admin/config")
