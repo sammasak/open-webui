@@ -4,6 +4,7 @@ import math
 import shutil
 import statistics
 import sys
+import tempfile
 import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -83,7 +84,7 @@ def check(name, call):
 python_shared = check("python", planner_python.call)
 assert planner_python.BUILD == build
 
-site = out / "site"
+site = Path(tempfile.mkdtemp())
 shutil.copytree(web, site / "planning")
 (site / "index.html").write_text('<!doctype html><title>parity</title><p id="note">Meet in the square</p>')
 server = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=str(site)))
@@ -164,7 +165,6 @@ with sync_playwright() as playwright:
     browser.close()
 
 server.shutdown()
-shutil.rmtree(site)
 
 sizes = {}
 for file in ("planner_web_bg.wasm", "planner_web.js", "worker.js", "planner.js"):
