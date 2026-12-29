@@ -127,6 +127,17 @@ class Server:
             return [sorted(map(repr, db.execute(f"select * from {t} where {c} = ?", (id,)).fetchall()))
                     for t, c in (("model", "id"), ("model_history", "model_id"), ("access_grant", "resource_id"))]
 
+    def config_rows(self):
+        with sqlite3.connect(f"file:{self.data / 'webui.db'}?mode=ro", uri=True) as db:
+            return sorted(map(repr, db.execute("select * from config").fetchall()))
+
+    def direct(self, mode, *args):
+        run = subprocess.run([sys.executable, str(Path(__file__).with_name("direct.py")), mode, *args], env=self.env,
+                             capture_output=True, text=True, timeout=600)
+        assert run.returncode == 0, run.stderr[-4000:]
+        line = next(line for line in run.stdout.splitlines() if line.startswith("direct: "))
+        return json.loads(line.removeprefix("direct: "))
+
     def models(self):
         with sqlite3.connect(f"file:{self.data / 'webui.db'}?mode=ro", uri=True) as db:
             db.row_factory = sqlite3.Row
@@ -307,3 +318,55 @@ def test_router_models_cannot_delete_a_declared_preset(server):
     assert removed[0] == 403 and json.loads(removed[1]) == refusal("synthetic-routed"), removed
     assert imported[0] == 403 and json.loads(imported[1]) == refusal("synthetic-routed"), imported
     server.ok("POST", "/api/v1/configs/router_models", {"ROUTER_MODELS": [router("synthetic-routed")]})
+
+
+def test_data_layer_refuses_declared_ids(server):
+    server.applied(CURRENT)
+    history = server.ok("GET", "/api/v1/models/model/history?id=synthetic-reviewer")
+    before = server.rows()
+    out = server.direct("layer", "synthetic-reviewer", history[-1]["id"])
+    assert server.rows() == before, "declared record changed"
+    refused = "refused: " + refusal("synthetic-reviewer")["detail"]
+    for name in ("update_model_by_id", "delete_model_by_id", "delete_history_entry"):
+        assert out[name] == refused, (name, out)
+    assert out["delete_all_models"].startswith("refused: ") and out["sync_models"].startswith("refused: "), out
+    assert not any(value.startswith("error") for value in out.values()), out
+
+
+def test_chat_tool_cannot_edit_a_declared_preset(server):
+    server.applied(CURRENT)
+    before = server.rows()
+    out = server.direct("tool", "synthetic-planner", server.admin)
+    assert server.rows() == before, "declared record changed"
+    assert out["view"]["id"] == "synthetic-planner", out
+    assert out["update"] == {"error": refusal("synthetic-planner")["detail"]}, out
+    owned = server.direct("tool", "user-planner", server.admin)
+    assert owned["update"]["id"] == "user-planner", owned
+
+
+def test_import_naming_a_declared_id_refused(server):
+    server.applied(CURRENT)
+    server.ok("POST", "/api/v1/configs/router_models", {"ROUTER_MODELS": [router("synthetic-routed")]})
+    server.applied({**CURRENT, "synthetic-routed": {**TAKEN, "adopt": True}})
+    arena = {"id": "synthetic-reviewer", "name": "Synthetic Arena",
+             "meta": {"model_ids": ["synthetic-base"], "access_grants": []}}
+    routed = router("synthetic-routed")
+    imports = [
+        ({"evaluation.arena.enable": False, "evaluation.arena.models": [arena]}, ["synthetic-reviewer"]),
+        ({"router.models": [routed, router("synthetic-planner")]}, ["synthetic-planner", "synthetic-routed"]),
+        ({"router.models": [{**routed, "meta": {**routed["meta"], "access_grants": []}}]}, ["synthetic-routed"]),
+    ]
+    for config, ids in imports:
+        before = server.config_rows(), server.rows()
+        status, text = server.call("POST", "/api/v1/configs/import", {"config": config})
+        assert (server.config_rows(), server.rows()) == before, config
+        assert status == 403 and json.loads(text) == refusal(*ids), (status, text[:500])
+
+
+def test_legacy_arena_row_naming_a_declared_id(server):
+    server.applied(CURRENT)
+    before = server.record("synthetic-reviewer")
+    out = server.direct("heal", "synthetic-reviewer")
+    assert server.record("synthetic-reviewer") == before, "declared record changed"
+    assert "synthetic-reviewer" in out["router_ids"], out
+    assert server.call("GET", "/api/models")[0] == 200

@@ -1,11 +1,17 @@
 import asyncio
+import inspect
 import json
+import logging
 import os
 import sys
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
+from open_webui.models.access_grants import AccessGrants
+from open_webui.models.model_history import ModelHistories
+from open_webui.models.models import Models
 from open_webui.utils.auth import get_verified_user
 
 MARKER = 'managed_by'
@@ -13,12 +19,61 @@ OWNER = 'open-webui-declarative'
 WHOLE = ('/sync', '/delete/all')
 PREFIX = 'managed-models:'
 REFUSED = 'Managed by the deployment configuration and read-only here: {}. Nothing was changed.'
+RECONCILING: ContextVar[bool] = ContextVar('managed_models_reconciling', default=False)
+log = logging.getLogger(__name__)
 TAKEN = PREFIX + ' not created by this configuration, set adopt to take over; nothing was changed: {}'
 
 
 def declared() -> dict[str, dict]:
     path = os.environ.get('OPEN_WEBUI_MANAGED_MODELS')
     return json.loads(Path(path).read_text()) if path else {}
+
+
+class ManagedModelError(HTTPException):
+    def __init__(self, ids: set[str]):
+        super().__init__(403, REFUSED.format(', '.join(sorted(ids))))
+
+
+def protect(owner, name: str, ids_of, skip: bool = False) -> None:
+    """Refuse a data-layer write that names a declared preset unless the reconciler makes it.
+
+    `skip` writes are dropped with a warning instead: grant and on/off writes made by list-time code such as router
+    model healing must not fail a model list; their HTTP routes are refused earlier by `guard`.
+    """
+    original = getattr(owner, name)
+    signature = inspect.signature(original)
+
+    async def wrapper(*args, **kwargs):
+        hit = set() if RECONCILING.get() else set(declared()) & ids_of(signature.bind(*args, **kwargs).arguments)
+        if not hit:
+            return await original(*args, **kwargs)
+        if not skip:
+            raise ManagedModelError(hit)
+        log.warning('%s skipped for declared model presets: %s', name, ', '.join(sorted(hit)))
+        return await Models.get_model_by_id(*hit) if name == 'toggle_model_by_id' else None
+
+    setattr(owner, name, wrapper)
+
+
+def strings(*values) -> set[str]:
+    return {v for v in values if isinstance(v, str)}
+
+
+def model_grant(arguments: dict) -> set[str]:
+    return strings(arguments['resource_id']) if arguments['resource_type'] == 'model' else set()
+
+
+def install() -> None:
+    if getattr(Models, 'managed_models_protected', False):
+        return
+    Models.managed_models_protected = True
+    protect(Models, '_write_model', lambda a: strings(a['form'].id))
+    protect(Models, '_delete_models', lambda a: strings(*a['ids']))
+    protect(Models, 'update_model_updated_at_by_id', lambda a: strings(a['id']))
+    protect(Models, 'toggle_model_by_id', lambda a: strings(a['id']), skip=True)
+    protect(ModelHistories, 'delete_history_entry', lambda a: strings(a['model_id']))
+    for name in ('replace_access_grants', 'grant_access', 'revoke_access', 'revoke_all_access', 'set_access_control'):
+        protect(AccessGrants, name, model_grant, skip=True)
 
 
 def ids_in(items) -> set[str]:
@@ -48,7 +103,8 @@ async def guard(request: Request, user: Annotated[object, Depends(get_verified_u
         hit = ids & await router_ids(body.get('ROUTER_MODELS'))
     elif path.endswith('/configs/import'):
         config = body.get('config') if isinstance(body.get('config'), dict) else {}
-        hit = ids & await router_ids(config['router.models']) if 'router.models' in config else set()
+        named = ids_in(config.get('evaluation.arena.models')) | ids_in(config.get('router.models'))
+        hit = ids & (named | (await router_ids(config['router.models']) if 'router.models' in config else set()))
     elif '/configs/' in path:
         hit = set()
     elif path.endswith(WHOLE):
@@ -61,8 +117,8 @@ async def guard(request: Request, user: Annotated[object, Depends(get_verified_u
 
 async def reconcile(spec: dict[str, dict], apply: bool) -> list[str]:
     """Bring the declared presets into the database through the model layer; return the planned steps."""
-    from open_webui.models.access_grants import AccessGrants, normalize_access_grants
-    from open_webui.models.models import ModelForm, Models
+    from open_webui.models.access_grants import normalize_access_grants
+    from open_webui.models.models import ModelForm
 
     def grants(items):
         return sorted((g['principal_type'], g['principal_id'], g['permission']) for g in normalize_access_grants(items))
@@ -98,6 +154,7 @@ async def reconcile(spec: dict[str, dict], apply: bool) -> list[str]:
             kind = 'adopt' if id not in ours else 'rename' if form.name != m.name else 'update'
             steps.append((kind, id, form, f'{kind} {id} {m.name!r} -> {form.name!r}'))
     steps += [('retire', id, None, f'retire {id}') for id in sorted(ours - forms.keys()) if current[id].is_active]
+    RECONCILING.set(True)
     for kind, id, form, line in steps:
         print(PREFIX, line if apply else f'would {line}', flush=True)
         if not apply:
@@ -133,4 +190,8 @@ def main(argv: list[str]) -> None:
 
 
 if __name__ == '__main__':
-    main(sys.argv[1:])
+    from open_webui.utils.managed_models import main as canonical
+
+    canonical(sys.argv[1:])
+else:
+    install()

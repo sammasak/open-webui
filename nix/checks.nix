@@ -146,15 +146,19 @@ assert lib.assertMsg (evaluates
             -p no:cacheprovider -q -k "$4" ${test} > $out/seed-$1.log 2>&1; then
             cat $out/seed-$1.log; echo "the $1 test passes on the seeded copy"; exit 1
           fi
-          grep -q "1 failed" $out/seed-$1.log && grep -qF "$5" $out/seed-$1.log \
+          grep -q "$6 failed" $out/seed-$1.log && grep -qF "$5" $out/seed-$1.log \
             || { cat $out/seed-$1.log; exit 1; }
           grep -E "^(FAILED|E  )" $out/seed-$1.log | sort -u
         }
         seed collision "if id in current and id not in ours and not spec[id].get('adopt')" "if False" collision \
-          "assert 0 != 0"
-        seed router "if path.endswith('/configs/router_models'):" "if False:" router "declared record changed"
+          "assert 0 != 0" 1
+        seed router "if path.endswith('/configs/router_models'):" "if False:" router "AssertionError: (200, " 1
         seed grants "await AccessGrants.set_access_grants('model', id, form.access_grants)" "pass" \
-          "apply_twice or rename" "diff: ('anyone', '*', 'read') != ('group', 'synthetic-group', 'read')"
+          "apply_twice or rename" "diff: ('anyone', '*', 'read') != ('group', 'synthetic-group', 'read')" 1
+        seed layer "hit = set() if RECONCILING.get() else" "hit = set() if True else" \
+          "data_layer or chat_tool or legacy_arena" "declared record changed" 3
+        seed import "named = ids_in(config.get('evaluation.arena.models')) | ids_in(config.get('router.models'))" \
+          "named = set()" "import_naming" "evaluation.arena.enable" 1
       '';
   upstream-delta =
     pkgs.runCommand "open-webui-upstream-delta"
