@@ -40,6 +40,15 @@ const row = (visit, start, label) => {
   return item;
 };
 
+const days = async (plan) => {
+  if (scope.startsWith("day:")) return [[scope.slice(4), await project(plan, scope.slice(4))]];
+  const trip = await project(plan, "1970-01-01");
+  if (!trip.ok) return null;
+  const result = [];
+  for (const day of trip.days) result.push([day, await project(plan, day)]);
+  return result;
+};
+
 const render = async () => {
   const mine = ++generation;
   const record = await fetchPlan();
@@ -52,26 +61,26 @@ const render = async () => {
   const plan = record.plan;
   const labels = Object.fromEntries(plan.places.map((place) => [place.id, place.label]));
   const places = Object.fromEntries(plan.visits.map((visit) => [visit.id, labels[visit.place] ?? visit.place]));
-  const first = await project(plan, scope.startsWith("day:") ? scope.slice(4) : "1970-01-01");
-  const days = scope.startsWith("day:") ? [scope.slice(4)] : first.days ?? [];
-  const rows = [];
-  for (const day of days) {
-    const projection = await project(plan, day);
-    if (mine !== generation || !projection.ok) return;
+  const projected = await days(plan).catch(() => null);
+  if (mine !== generation) return;
+  title.textContent = record.title;
+  if (!projected || projected.some(([, projection]) => !projection.ok)) {
+    list.replaceChildren();
+    show("This plan cannot be shown");
+    return;
+  }
+  const rows = projected.flatMap(([day, projection]) => {
     const heading = document.createElement("li");
     heading.className = "day";
     heading.textContent = day;
-    rows.push(heading);
-    projection.visits.forEach((visit, n) => rows.push(row(visit, projection.starts[n], places[visit])));
-  }
-  if (mine !== generation) return;
-  title.textContent = record.title;
+    return [heading, ...projection.visits.map((visit, n) => row(visit, projection.starts[n], places[visit]))];
+  });
   list.replaceChildren(...rows);
   show(rows.length ? "" : "No visits");
 };
 
-planner = await connect(new URL("./", import.meta.url));
-if (!planner.canEdit) {
+planner = await connect(new URL("./", import.meta.url)).catch(() => null);
+if (!planner?.canEdit) {
   show("Planner unavailable");
 } else {
   await render();

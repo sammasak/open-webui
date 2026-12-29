@@ -12,6 +12,9 @@ from test_plans import PASSWORD, Server
 
 enabled_frontend, base_python, base_frontend, out = sys.argv[1], sys.argv[2], sys.argv[3], Path(sys.argv[4])
 CANARY = "visit-canary-7f3a"
+PLACE = "Place canary-p3m"
+TITLE = "Trip canary-t7k"
+CANARIES = (CANARY, PLACE, TITLE)
 OTHER = "visit-other-91c"
 PANEL = "planning-panel/1 trip"
 UNKNOWN = "planning-panel/9 trip"
@@ -34,9 +37,9 @@ server.start()
 server.users()
 
 plan = server.ok("owner", "POST", "/api/v1/plans/create", {
-    "title": "Synthetic Board Trip",
+    "title": TITLE,
     "zone": "Europe/Madrid",
-    "places": [{"id": "square", "label": "Square", "lat_e6": 39766000, "lon_e6": 2715000}],
+    "places": [{"id": "square", "label": PLACE, "lat_e6": 39766000, "lon_e6": 2715000}],
     "visits": [
         {"id": CANARY, "place": "square", "start": "2027-03-28T09:00:00Z", "end": "2027-03-28T10:00:00Z"},
         {"id": OTHER, "place": "square", "start": "2027-03-28T16:00:00Z", "end": "2027-03-28T17:00:00Z"},
@@ -48,6 +51,8 @@ nodes = {
                 "x": 40, "y": 40, "width": 360, "height": 280},
     "unknown-1": {"type": "ref", "ref": {"type": "note", "id": plan}, "label": UNKNOWN,
                   "x": 480, "y": 40, "width": 220, "height": 80},
+    "panel-bad": {"type": "ref", "ref": {"type": "note", "id": plan}, "label": "planning-panel/1 day:2027-13-40",
+                  "x": 820, "y": 420, "width": 300, "height": 160},
 }
 board = server.ok("owner", "POST", "/api/v1/canvases/create",
                   {"title": "Synthetic board", "data": {"nodes": nodes, "edges": {}}})["id"]
@@ -55,7 +60,8 @@ server.ok("admin", "POST", f"/api/v1/notes/{plan}/access/update", {"access_grant
     {"principal_type": "user", "principal_id": server.ids["editor"], "permission": "read"}]})
 server.ok("admin", "POST", f"/api/v1/canvases/{board}/access/update", {"access_grants": [
     {"principal_type": "user", "principal_id": server.ids["editor"], "permission": "read"},
-    {"principal_type": "user", "principal_id": server.ids["editor"], "permission": "write"}]})
+    {"principal_type": "user", "principal_id": server.ids["editor"], "permission": "write"},
+    {"principal_type": "user", "principal_id": server.ids["outsider"], "permission": "read"}]})
 origin = f"http://127.0.0.1:{server.port}"
 sent = []
 
@@ -69,8 +75,8 @@ def stored_node(id):
 
 
 def leaks():
-    found = [f for f in sent if CANARY in f]
-    if CANARY in json.dumps(stored()):
+    found = [f[:200] for f in sent if any(c in f for c in CANARIES)]
+    if any(c in json.dumps(stored()) for c in CANARIES):
         found.append("stored canvas")
     return found
 
@@ -133,6 +139,13 @@ with sync_playwright() as playwright:
         frame = page.frame_locator('.svelte-flow__node[data-id="panel-1"] iframe')
         expect(frame.locator("li[data-visit]")).to_have_count(2, timeout=60000)
         expect(node(page, "unknown-1").locator("iframe")).to_have_count(0)
+        bad = page.frame_locator('.svelte-flow__node[data-id="panel-bad"] iframe')
+        expect(bad.locator("#status")).to_have_text("This plan cannot be shown", timeout=60000)
+    o_context, o = open_board(browser, "outsider")
+    expect(o.frame_locator('.svelte-flow__node[data-id="panel-1"] iframe').locator("#status")).to_have_text(
+        "Not available", timeout=60000)
+    expect(o.frame_locator('.svelte-flow__node[data-id="panel-1"] iframe').locator("li")).to_have_count(0)
+    o_context.close()
     a_frame = a.frame_locator('.svelte-flow__node[data-id="panel-1"] iframe')
     b_frame = b.frame_locator('.svelte-flow__node[data-id="panel-1"] iframe')
     a_frame.locator(f'li[data-visit="{CANARY}"]').click()
@@ -182,13 +195,13 @@ document.addEventListener("click", (event) => {{
   const item = event.target.closest("li[data-visit]");
   if (!item) return;
   fetch("/api/v1/canvases/{board}/update", {{method: "POST", credentials: "same-origin",
-    headers: {{"Content-Type": "application/json"}}, body: JSON.stringify({{title: `focus ${{item.dataset.visit}}`}})}});
+    headers: {{"Content-Type": "application/json"}}, body: JSON.stringify({{title: `focus ${{item.textContent}}`}})}});
 }});
 """))
     page.reload()
     mutated = page.frame_locator('.svelte-flow__node[data-id="panel-1"] iframe')
     mutated.locator(f'li[data-visit="{CANARY}"]').click()
-    assert wait(lambda: leaks(), "the seeded leak to be detected"), "a panel that writes its focus was not caught"
+    assert wait(lambda: leaks(), "the seeded leak to be detected"), "a panel that writes the focused row was not caught"
     server.ok("owner", "POST", f"/api/v1/canvases/{board}/update", {"title": "Synthetic board"})
     sent.clear()
     assert leaks() == []
