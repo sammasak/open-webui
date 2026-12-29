@@ -142,6 +142,28 @@ assert lib.assertMsg
         seed "Note.id == id, Note.updated_at == seen" "Note.id == id" \
           "concurrent" compare-and-set "1 failed"
       '';
+  planning-canvas =
+    let
+      py =
+        p: extra:
+        pkgs.python3.withPackages (ps: [ (ps.toPythonModule p) ps.pytest ] ++ extra ps);
+    in
+    pkgs.runCommand "open-webui-planning-canvas"
+      {
+        PLANS_FIXTURE = fixture;
+        PLANS_TESTS = ../plans;
+        FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; };
+        PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.browsers;
+        PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
+      }
+      ''
+        export HOME="$TMPDIR/home" PYTHONDONTWRITEBYTECODE=1 PLANS_WORK="$TMPDIR/run"
+        mkdir -p "$HOME" $out
+        ${py enabled (ps: [ ps.playwright ])}/bin/python3 -I ${./canvas.py} \
+          ${enabled.frontend}/share/open-webui ${py base (_: [ ])}/bin/python3 \
+          ${base.frontend}/share/open-webui $out \
+          || { tail -c 4000 "$TMPDIR"/run/*/serve.log; exit 1; }
+      '';
   planning-vm = pkgs.testers.runNixOSTest {
     name = "open-webui-planning";
     nodes.machine = {
