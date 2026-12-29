@@ -23,6 +23,13 @@ let
     inherit (pinned) tag hash;
   };
   env = pkgs.python3.withPackages (ps: [ (ps.toPythonModule pkg) ]);
+  backend = pkg.overridePythonAttrs (_: {
+    makeWrapperArgs = [ ];
+  });
+  py = pkgs.python3.withPackages (ps: [
+    (ps.toPythonModule backend)
+    ps.pytest
+  ]);
 in
 assert lib.assertMsg (
   pinned.tag == "v${pkg.version}"
@@ -85,13 +92,6 @@ assert lib.assertMsg (evaluates
       '';
   managed-config =
     let
-      backend = pkg.overridePythonAttrs (_: {
-        makeWrapperArgs = [ ];
-      });
-      py = pkgs.python3.withPackages (ps: [
-        (ps.toPythonModule backend)
-        ps.pytest
-      ]);
       test = "${./managed}/test_managed_config.py";
       seeded = "-k 'admin_form_change_refused and ENABLE_TOOL_SANDBOX or admin_form_mixed or import_mixed and ldap'";
     in
@@ -118,6 +118,47 @@ assert lib.assertMsg (evaluates
         grep -q "3 failed" $out/seed.log && grep -q "assert 200 == 403" $out/seed.log \
           || { cat $out/seed.log; exit 1; }
         grep -E "^(FAILED|E  +assert 200 == 403)" $out/seed.log | sort -u
+      '';
+  managed-models =
+    let
+      test = "${./managed-models}/test_managed_models.py";
+      code = "${pkg.src}/backend/open_webui/utils/managed_models.py";
+    in
+    pkgs.runCommand "open-webui-managed-models"
+      {
+        nativeBuildInputs = [ pkgs.ruff ];
+      }
+      ''
+        ruff check --isolated --no-cache --select E4,E7,E9,F,B ${./managed-models} ${code}
+        ruff format --check --no-cache --config ${pkg.src}/pyproject.toml ${code}
+        export HOME="$TMPDIR/home" PYTHONDONTWRITEBYTECODE=1
+        mkdir -p "$HOME" $out
+        MANAGED_MODELS_WORK="$TMPDIR/run" ${py}/bin/python3 -m pytest -p no:cacheprovider -q ${test} \
+          > $out/pytest.log 2>&1 || { cat $out/pytest.log; tail -c 4000 "$TMPDIR/run/serve.log"; exit 1; }
+        tail -n 3 $out/pytest.log
+        seed() {
+          rm -rf "$TMPDIR/seed" "$TMPDIR/seed-run"
+          mkdir "$TMPDIR/seed"
+          cp -r ${backend}/${pkgs.python3.sitePackages}/open_webui "$TMPDIR/seed/"
+          chmod -R u+w "$TMPDIR/seed"
+          substituteInPlace "$TMPDIR/seed/open_webui/utils/managed_models.py" --replace-fail "$2" "$3"
+          if PYTHONPATH="$TMPDIR/seed" MANAGED_MODELS_WORK="$TMPDIR/seed-run" ${py}/bin/python3 -m pytest \
+            -p no:cacheprovider -q -k "$4" ${test} > $out/seed-$1.log 2>&1; then
+            cat $out/seed-$1.log; echo "the $1 test passes on the seeded copy"; exit 1
+          fi
+          grep -q "$6 failed" $out/seed-$1.log && grep -qF "$5" $out/seed-$1.log \
+            || { cat $out/seed-$1.log; exit 1; }
+          grep -E "^(FAILED|E  )" $out/seed-$1.log | sort -u
+        }
+        seed collision "if id in current and id not in ours and not spec[id].get('adopt')" "if False" collision \
+          "assert 0 != 0" 1
+        seed router "if path.endswith('/configs/router_models'):" "if False:" router "declared record changed" 1
+        seed grants "await AccessGrants.set_access_grants('model', id, form.access_grants)" "pass" \
+          "apply_twice or rename" "diff: ('anyone', '*', 'read') != ('group', 'synthetic-group', 'read')" 1
+        seed layer "hit = set() if RECONCILING.get() else" "hit = set() if True else" \
+          "data_layer or chat_tool or legacy_arena" "declared record changed" 3
+        seed import "named = ids_in(config.get('evaluation.arena.models')) | ids_in(config.get('router.models'))" \
+          "named = set()" "import_naming" "evaluation.arena.enable" 1
       '';
   upstream-delta =
     pkgs.runCommand "open-webui-upstream-delta"

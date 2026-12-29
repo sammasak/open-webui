@@ -22,6 +22,8 @@ machine.succeed("systemctl start open-webui")
 features = up()
 assert features["enable_ldap"] is True and features["enable_login_form"] is True, features
 assert machine.succeed(f"sqlite3 {DB} 'select count(*) from user'").strip() == "0"
+preset = f"sqlite3 {DB} \"select name || ' ' || json_extract(meta, '$.managed_by') from model\""
+assert machine.succeed(preset).strip() == "Synthetic VM Preset open-webui-declarative"
 assert machine.succeed(f"sqlite3 {DB} \"select count(*) from config where key = 'ldap.enable'\"").strip() == "0"
 single()
 
