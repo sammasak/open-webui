@@ -209,3 +209,21 @@ fn a_repeated_key_is_malformed_in_every_input() {
         "malformed"
     );
 }
+
+#[test]
+fn validate_returns_the_canonical_plan_and_refuses_extras() {
+    let f = fixture();
+    let reply = ask(&json!({"protocol": 1, "op": "validate", "plan": f["plan"]}));
+    assert_eq!(reply["ok"], json!(true));
+    let mut expected = f["plan"].clone();
+    expected["rev"] = json!("7");
+    assert_eq!(reply["plan"], expected);
+    let mut bad = f["plan"].clone();
+    bad["visits"][0]["busy"] = json!([]);
+    assert_eq!(
+        code(&ask(&json!({"protocol": 1, "op": "validate", "plan": bad}))),
+        "unknown_field"
+    );
+    let with_day = json!({"protocol": 1, "op": "validate", "plan": f["plan"], "day": f["day"]});
+    assert_eq!(code(&ask(&with_day)), "unknown_field");
+}

@@ -70,6 +70,12 @@ fn answer(request: &Request<'_>) -> Result<Value, Error> {
             let codes: Vec<&str> = Error::ALL.iter().map(|e| e.code()).collect();
             Ok(json!({"command": COMMAND_VERSION, "codes": codes}))
         }
+        "validate" => {
+            if request.command.is_some() || request.viewer.is_some() || request.day.is_some() {
+                return Err(Error::UnknownField);
+            }
+            Ok(json!({"plan": Plan::from_json(part(request.plan)?)?.to_value()}))
+        }
         "project" => {
             if request.command.is_some() || request.viewer.is_some() {
                 return Err(Error::UnknownField);

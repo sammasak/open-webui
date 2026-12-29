@@ -94,6 +94,54 @@ assert lib.assertMsg
         mkdir -p "$HOME" $out
         python3 -I ${./parity.py} ${web} ${fixture} ${build} $out
       '';
+  plans =
+    let
+      py =
+        p:
+        pkgs.python3.withPackages (ps: [
+          (ps.toPythonModule p)
+          ps.pytest
+        ]);
+      test = "${../plans}/test_plans.py";
+      code = map (f: "${enabled.src}/backend/open_webui/${f}") [
+        "utils/plans.py"
+        "routers/plans.py"
+        "utils/fork.py"
+      ];
+      site = "${enabled}/${pkgs.python3.sitePackages}/open_webui";
+    in
+    pkgs.runCommand "open-webui-plans"
+      {
+        nativeBuildInputs = [ pkgs.ruff ];
+        PLANS_FIXTURE = fixture;
+        PLANS_BASE_PYTHON = "${py base}/bin/python3";
+      }
+      ''
+        ruff check --isolated --no-cache --select E4,E7,E9,F,B ${../plans} ${toString code}
+        ruff format --check --no-cache --config ${enabled.src}/pyproject.toml ${toString code}
+        export HOME="$TMPDIR/home" PYTHONDONTWRITEBYTECODE=1
+        mkdir -p "$HOME" $out
+        PLANS_WORK="$TMPDIR/run" ${py enabled}/bin/python3 -m pytest -p no:cacheprovider -q ${test} \
+          > $out/pytest.log 2>&1 || { cat $out/pytest.log; tail -c 4000 "$TMPDIR"/run/*/serve.log; exit 1; }
+        tail -n 3 $out/pytest.log
+        seed() {
+          rm -rf "$TMPDIR/seed" "$TMPDIR/seed-run"
+          mkdir "$TMPDIR/seed"
+          cp -r ${site} "$TMPDIR/seed/"
+          chmod -R u+w "$TMPDIR/seed"
+          substituteInPlace "$TMPDIR/seed/open_webui/utils/plans.py" --replace-fail "$1" "$2"
+          if PYTHONPATH="$TMPDIR/seed" PLANS_WORK="$TMPDIR/seed-run" ${py enabled}/bin/python3 -m pytest \
+            -p no:cacheprovider -q -k "$3" ${test} > $out/seed-$4.log 2>&1; then
+            cat $out/seed-$4.log; echo "the tests pass with $4 removed"; exit 1
+          fi
+          grep -q "$5" $out/seed-$4.log || { cat $out/seed-$4.log; exit 1; }
+          grep -E "^FAILED" $out/seed-$4.log | sort -u
+        }
+        seed "if permission == 'write' and not await" "if False and not await" \
+          "access_matrix and (rename or command)" write-check "2 failed"
+        seed "Note.id == id, Note.updated_at == seen" "Note.id == id" \
+          "concurrent" compare-and-set "1 failed"
+      '';
   planning-vm = pkgs.testers.runNixOSTest {
     name = "open-webui-planning";
     nodes.machine = {
