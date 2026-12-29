@@ -141,18 +141,20 @@ assert lib.assertMsg (evaluates
           mkdir "$TMPDIR/seed"
           cp -r ${backend}/${pkgs.python3.sitePackages}/open_webui "$TMPDIR/seed/"
           chmod -R u+w "$TMPDIR/seed"
-          substituteInPlace "$TMPDIR/seed/open_webui/utils/managed_models.py" --replace-fail "$1" "$2"
+          substituteInPlace "$TMPDIR/seed/open_webui/utils/managed_models.py" --replace-fail "$2" "$3"
           if PYTHONPATH="$TMPDIR/seed" MANAGED_MODELS_WORK="$TMPDIR/seed-run" ${py}/bin/python3 -m pytest \
-            -p no:cacheprovider -q -k "$3" ${test} > $out/seed-$3.log 2>&1; then
-            cat $out/seed-$3.log; echo "the $3 test passes on the seeded copy"; exit 1
+            -p no:cacheprovider -q -k "$4" ${test} > $out/seed-$1.log 2>&1; then
+            cat $out/seed-$1.log; echo "the $1 test passes on the seeded copy"; exit 1
           fi
-          grep -q "1 failed" $out/seed-$3.log && grep -qF "$4" $out/seed-$3.log \
-            || { cat $out/seed-$3.log; exit 1; }
-          grep -E "^(FAILED|E  )" $out/seed-$3.log | sort -u
+          grep -q "1 failed" $out/seed-$1.log && grep -qF "$5" $out/seed-$1.log \
+            || { cat $out/seed-$1.log; exit 1; }
+          grep -E "^(FAILED|E  )" $out/seed-$1.log | sort -u
         }
-        seed "if id in current and id not in ours and not spec[id].get('adopt')" "if False" collision \
+        seed collision "if id in current and id not in ours and not spec[id].get('adopt')" "if False" collision \
           "assert 0 != 0"
-        seed "if path.endswith('/configs/router_models'):" "if False:" router "declared record changed"
+        seed router "if path.endswith('/configs/router_models'):" "if False:" router "declared record changed"
+        seed grants "await AccessGrants.set_access_grants('model', id, form.access_grants)" "pass" \
+          "apply_twice or rename" "assert [('anyone', '*', 'read')] == [('group', 'synthetic-group', 'read')]"
       '';
   upstream-delta =
     pkgs.runCommand "open-webui-upstream-delta"
