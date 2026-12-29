@@ -6,6 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.environ["PLANS_TESTS"])
 
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect, sync_playwright
 from test_plans import PASSWORD, Server
 
@@ -77,11 +78,18 @@ def leaks():
 def open_board(browser, who):
     context = browser.new_context(viewport={"width": 1280, "height": 900})
     page = context.new_page()
-    page.goto(f"{origin}/auth")
-    page.fill("#email", f"{who}@example.com")
-    page.fill("#password", PASSWORD)
-    page.click('button[type="submit"]')
-    page.wait_for_url(lambda url: "/auth" not in url, timeout=120000)
+    page.goto(f"{origin}/auth", wait_until="networkidle")
+    for _ in range(6):
+        page.fill("#email", f"{who}@example.com")
+        page.fill("#password", PASSWORD)
+        page.click('button[type="submit"]')
+        try:
+            page.wait_for_url(lambda url: "/auth" not in url, timeout=20000)
+            break
+        except PlaywrightTimeout:
+            continue
+    else:
+        raise AssertionError(f"{who} could not sign in")
     page.on("websocket", lambda ws: ws.on(
         "framesent", lambda payload: sent.append(payload if isinstance(payload, str) else payload.decode("latin-1"))))
     page.on("request", lambda request: sent.append(request.url + (request.post_data or "")))
