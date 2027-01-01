@@ -10,6 +10,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.types import CallToolResult, TextContent
 from pydantic import BaseModel, Field
 
+from open_webui_maps.local import ATTRIBUTION, STRAIGHT, Local, legs
 from open_webui_maps.osm import Osm, Store
 
 APP_URI = "ui://maps/map.html"
@@ -22,13 +23,19 @@ class Stop(BaseModel):
     note: str = Field(default="", description="What to do there, opening hours, bookings")
 
 
-def page(leaflet: Path, tiles: str | None = None) -> str:
+def page(leaflet: Path, tiles: str | None = None, local: Local | None = None) -> str:
     template = files("open_webui_maps").joinpath("map.html").read_text()
     js = (leaflet / "leaflet.js").read_text()
-    if "</script" in js.lower() or "<" in (tiles or ""):
-        raise ValueError("leaflet.js or the tile URL cannot be inlined")
+    outlines = local.outlines if local else "null"
+    if "</script" in js.lower() or "<" in (tiles or "") or "<" in outlines:
+        raise ValueError("leaflet.js, the tile URL or the outlines cannot be inlined")
     template = template.replace('"/*TILES*/"', json.dumps(tiles or ""))
-    return template.replace("/*LEAFLET_CSS*/", (leaflet / "leaflet.css").read_text()).replace("/*LEAFLET_JS*/", js)
+    template = template.replace('"/*ATTRIBUTION*/"', json.dumps(ATTRIBUTION if local else ""))
+    template = template.replace("/*LEAFLET_CSS*/", (leaflet / "leaflet.css").read_text()).replace("/*LEAFLET_JS*/", js)
+    html = template.replace("/*OUTLINES*/null", outlines)
+    if local and len(html.encode()) > 5_000_000:
+        raise ValueError("the map page with outlines is over the 5 MB MCP App limit")
+    return html
 
 
 def pins(stops: list[dict]) -> list[dict]:
@@ -45,7 +52,10 @@ def describe(trip: dict) -> str:
         where = s.get("address") or "NOT FOUND, ask for a more specific name"
         lines.append(f"{i + 1}. day {s['day']}: {s['place']} -> {where}" + (f" ({s['note']})" if s["note"] else ""))
     route = trip.get("route")
-    if route:
+    if route and route.get("straight"):
+        legs = ", ".join(f"{i + 1}->{i + 2} {leg['km']} km" for i, leg in enumerate(route["legs"]))
+        lines.append(f"Distances as the crow flies, {STRAIGHT}, no travel time: {route['km']} km in total; legs: {legs}")
+    elif route:
         legs = ", ".join(f"{i + 1}->{i + 2} {leg['km']} km {leg['minutes']} min" for i, leg in enumerate(route["legs"]))
         lines.append(f"Route: {route['km']} km, {route['minutes']} min in total; legs: {legs}")
     elif trip.get("error"):
@@ -56,22 +66,42 @@ def describe(trip: dict) -> str:
 def shown(text: str, title: str, points: list[dict], route: dict | None = None) -> CallToolResult:
     return CallToolResult(
         content=[TextContent(type="text", text=text)],
-        _meta={"map": {"title": title, "pins": points, "route": route and route["geometry"]}},
+        _meta={
+            "map": {"title": title, "pins": points, "route": route and route["geometry"]}
+            | ({"legend": f"Lines: {STRAIGHT}"} if route and route.get("straight") else {})
+        },
     )
 
 
-def build_server(osm: Osm, store: Store, html: str, tiles: str | None = None) -> MCPServer:
+def build_server(osm: Osm, store: Store, html: str, tiles: str | None = None, local: Local | None = None) -> MCPServer:
     apps = Apps()
+    scope = (
+        " Places come from a worldwide city and town gazetteer: no street addresses, sights or businesses; lines "
+        f"between stops are a {STRAIGHT} and carry no travel time."
+        if local
+        else ""
+    )
 
     @apps.tool(
         resource_uri=APP_URI,
         description=(
             "Plan or update a named trip in one call: geocodes every stop, routes through them in order, saves the "
             "itinerary under the trip name and shows pins and the route on a map in the chat. Call it again with the "
-            "full stop list to change a trip."
+            "full stop list to change a trip." + scope
         ),
     )
     async def plan_trip(trip: str, stops: list[Stop], mode: Literal["car", "bike", "foot"] = "car") -> CallToolResult:
+        if local:
+            resolved = []
+            for stop in stops:
+                found, where = local.resolve(stop.place)
+                resolved.append(stop.model_dump() | (found or {}) | {"address": where})
+            plan = {"name": trip, "mode": mode, "stops": resolved, "route": None}
+            points = [s for s in resolved if "lat" in s]
+            if len(points) >= 2:
+                plan["route"] = legs(points)
+            store.save_trip(plan)
+            return shown(describe(plan), trip, pins(resolved), plan["route"])
         if osm.geocoder is None:
             return shown(OFF, trip, [])
         resolved = []
@@ -90,9 +120,17 @@ def build_server(osm: Osm, store: Store, html: str, tiles: str | None = None) ->
 
     @apps.tool(
         resource_uri=APP_URI,
-        description="Search places (sights, hotels, restaurants, towns) by name, optionally near a place; shows them as pins.",
+        description=(
+            "Search towns and cities by name, most populous first, optionally near a place; shows them as pins." + scope
+            if local
+            else "Search places (sights, hotels, restaurants, towns) by name, optionally near a place; shows them as pins."
+        ),
     )
     async def search_places(query: str, near: str | None = None, limit: Annotated[int, Field(ge=1, le=10)] = 5) -> CallToolResult:
+        if local:
+            found, note = local.search(query, near, limit)
+            text = "\n".join(f"{i + 1}. {p['address']} (population {p['population']})" for i, p in enumerate(found))
+            return shown(note + (text or "No town or city of that name in the gazetteer."), query, pins(found))
         if osm.geocoder is None:
             return shown(OFF, query, [])
         viewbox = None
@@ -132,8 +170,16 @@ def main() -> None:
     parser.add_argument("--geocoder", help="Nominatim-compatible base URL; unset: no place search, the default")
     parser.add_argument("--router", help="OSRM-compatible base URL; unset: no routes, the default")
     parser.add_argument("--tiles", help="tile URL template with {z}/{x}/{y}; unset: no tiles, the default")
+    parser.add_argument(
+        "--local-data",
+        type=Path,
+        help="directory with places.db and countries.geojson: city search, straight lines and outlines, no request leaves",
+    )
     args = parser.parse_args()
+    if args.local_data and (args.geocoder or args.router or args.tiles):
+        parser.error("--local-data cannot be combined with --geocoder, --router or --tiles")
+    local = Local(args.local_data) if args.local_data else None
     store = Store(args.db)
     osm = Osm(store, geocoder=args.geocoder, router=args.router)
-    server = build_server(osm, store, page(args.leaflet, args.tiles), args.tiles)
+    server = build_server(osm, store, page(args.leaflet, args.tiles, local), args.tiles, local)
     server.run("streamable-http", host="127.0.0.1", port=args.port, stateless_http=True, json_response=True)
