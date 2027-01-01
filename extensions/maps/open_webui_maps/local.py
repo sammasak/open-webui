@@ -1,6 +1,7 @@
 import json
 import math
 import sqlite3
+from itertools import pairwise
 from pathlib import Path
 
 PLACES = "places.db"
@@ -25,14 +26,14 @@ def arc(a: dict, b: dict, steps: int = 32) -> list[tuple[float, float]]:
         return math.cos(lat) * math.cos(lon), math.cos(lat) * math.sin(lon), math.sin(lat)
 
     u, v = xyz(a), xyz(b)
-    angle = math.acos(max(-1.0, min(1.0, sum(x * y for x, y in zip(u, v)))))
+    angle = math.acos(max(-1.0, min(1.0, sum(x * y for x, y in zip(u, v, strict=True)))))
     if angle < 1e-9:
         return [(a["lat"], a["lon"]), (b["lat"], b["lon"])]
     out = []
     for i in range(steps + 1):
         t = i / steps
         s, r = math.sin((1 - t) * angle) / math.sin(angle), math.sin(t * angle) / math.sin(angle)
-        x, y, z = (s * p + r * q for p, q in zip(u, v))
+        x, y, z = (s * p + r * q for p, q in zip(u, v, strict=True))
         out.append((math.degrees(math.atan2(z, math.hypot(x, y))), math.degrees(math.atan2(y, x))))
     return out
 
@@ -52,8 +53,8 @@ def polyline(points: list[tuple[float, float]]) -> str:
 
 
 def legs(points: list[dict]) -> dict:
-    parts = [km(a, b) for a, b in zip(points, points[1:])]
-    line = [p for a, b in zip(points, points[1:]) for p in arc(a, b)]
+    parts = [km(a, b) for a, b in pairwise(points)]
+    line = [p for a, b in pairwise(points) for p in arc(a, b)]
     return {"straight": True, "geometry": polyline(line), "km": round(sum(parts), 1), "legs": [{"km": round(d, 1)} for d in parts]}
 
 
