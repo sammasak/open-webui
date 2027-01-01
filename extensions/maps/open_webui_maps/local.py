@@ -3,6 +3,7 @@ import math
 import sqlite3
 from itertools import pairwise
 from pathlib import Path
+from urllib.parse import quote
 
 PLACES = "places.db"
 OUTLINES = "countries.geojson"
@@ -60,7 +61,7 @@ def legs(points: list[dict]) -> dict:
 
 class Local:
     def __init__(self, directory: Path):
-        self.db = sqlite3.connect(f"file:{directory / PLACES}?mode=ro", uri=True, check_same_thread=False)
+        self.db = sqlite3.connect(f"file:{quote(str(directory / PLACES))}?mode=ro", uri=True, check_same_thread=False)
         self.outlines = (directory / OUTLINES).read_text()
         json.loads(self.outlines)
 
@@ -80,7 +81,7 @@ class Local:
         found = self.matches(query)
         if not found:
             return None, "NOT FOUND in the city gazetteer, ask for a town or city name"
-        if len(found) > 1 and found[1]["population"] * DOMINANT > found[0]["population"]:
+        if len(found) > 1 and found[1]["population"] * DOMINANT >= found[0]["population"]:
             options = "; ".join(f"{p['address']} (population {p['population']})" for p in found[:5])
             return None, f"AMBIGUOUS, not placed: {len(found)} places match: {options}; ask which one, then write it as 'Name, CC'"
         return found[0], found[0]["address"]

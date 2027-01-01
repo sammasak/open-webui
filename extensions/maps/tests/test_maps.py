@@ -245,6 +245,10 @@ CITIES = [
     (5, "Twinford", "", "XB", 20.0, 20.0, 4000),
     (6, "Alphaville", "", "XB", 5.0, 5.0, 100),
     (7, "Betatown", "", "XB", 0.5, 1.2, 800),
+    (8, "Tenthby", "", "XA", 30.0, 30.0, 1000),
+    (9, "Tenthby", "", "XB", 31.0, 31.0, 100),
+    (10, "Zeroby", "", "XA", 40.0, 40.0, 0),
+    (11, "Zeroby", "", "XB", 41.0, 41.0, 0),
 ]
 ONE_DEGREE_KM = 2 * 3.141592653589793 * 6371 / 360
 
@@ -323,6 +327,23 @@ def test_local_unknown_and_ambiguous_are_not_placed(local_world):
     picked = call(server, "plan_trip", {"trip": "Sure", "stops": [{"place": "Twinford, XB"}]})
     assert "1. day 1: Twinford, XB -> Twinford, XB" in picked.content[0].text
     assert upstream.calls == []
+
+
+def test_local_runner_up_at_a_tenth_is_ambiguous(local_world):
+    place, note = local_world[3].resolve("Tenthby")
+    assert place is None and note.startswith("AMBIGUOUS, not placed: 2 places match: Tenthby, XA (population 1000); Tenthby, XB")
+
+
+def test_local_two_zero_population_matches_are_ambiguous(local_world):
+    place, note = local_world[3].resolve("Zeroby")
+    assert place is None and "Zeroby, XA (population 0); Zeroby, XB (population 0)" in note
+
+
+def test_local_opens_a_path_with_uri_characters(tmp_path, local_dir):
+    from open_webui_maps.local import Local
+
+    odd = local_dir.rename(tmp_path / "a?b#c%20d")
+    assert Local(odd).resolve("Gammaford")[1] == "Gammaford, XB"
 
 
 def test_local_search_orders_by_population_and_near_narrows(local_world):
