@@ -11,6 +11,7 @@ dependencies = ["mcp>=2.3", "httpx"]
 
 [project.scripts]
 open-webui-maps = "open_webui_maps.server:main"
+open-webui-maps-build-local = "open_webui_maps.build_local:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["open_webui_maps"]

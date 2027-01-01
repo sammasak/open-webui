@@ -12,12 +12,16 @@ body.dark { color: #e6edf3; }
 ol { margin: 8px 0 4px; padding-left: 22px; }
 li { margin: 2px 0; }
 .day { opacity: 0.7; font-size: 12px; }
+#legend { font-size: 12px; opacity: 0.8; margin: 4px 2px; }
+#map.outlines { background: #dce9f5; }
+body.dark #map.outlines { background: #1b2733; }
 .pin { background: #0b57d0; color: #fff; border-radius: 50%; width: 22px; height: 22px; line-height: 22px; text-align: center; font-size: 12px; font-weight: 600; border: 2px solid #fff; box-shadow: 0 1px 3px #0006; }
 </style>
 </head>
 <body>
 <div id="title"></div>
 <div id="map"></div>
+<div id="legend"></div>
 <ol id="stops"></ol>
 <script>/*LEAFLET_JS*/</script>
 <script>
@@ -27,6 +31,13 @@ if (tiles) L.tileLayer(tiles, {
   maxZoom: 19,
   attribution: "&copy; OpenStreetMap contributors"
 }).addTo(map);
+const outlines = /*OUTLINES*/null;
+if (outlines) {
+  document.getElementById("map").classList.add("outlines");
+  map.attributionControl.setPrefix(false);
+  map.attributionControl.addAttribution("/*ATTRIBUTION*/");
+  L.geoJSON(outlines, { interactive: false, style: { color: "#8a9bab", weight: 0.6, fillColor: "#f4f1ea", fillOpacity: 1 } }).addTo(map);
+}
 const layer = L.featureGroup().addTo(map);
 const colours = ["#0b57d0", "#b3261e", "#146c2e", "#7d5260", "#8a5a00", "#006a6a", "#5b4fc4"];
 
@@ -70,7 +81,8 @@ function draw(result) {
     item.onclick = () => { map.setView([p.lat, p.lon], 15); marker.openPopup(); };
     list.appendChild(item);
   }
-  if (view.route) L.polyline(decode(view.route), { color: "#0b57d0", weight: 4, opacity: 0.8 }).addTo(layer);
+  if (view.route) L.polyline(decode(view.route), { color: "#0b57d0", weight: 4, opacity: 0.8, dashArray: view.legend ? "6 6" : null }).addTo(layer);
+  document.getElementById("legend").textContent = view.legend || "";
   if (layer.getLayers().length) map.fitBounds(layer.getBounds().pad(0.15), { maxZoom: 15 });
   resize();
 }
